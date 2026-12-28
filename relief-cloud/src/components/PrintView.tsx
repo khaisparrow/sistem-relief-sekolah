@@ -1,0 +1,7 @@
+import type { DayView } from '../../shared/model';
+import { clock } from '../../shared/domain';
+export function PrintView({ day }: { day: DayView }) {
+  return <article className="print-only"><h1>{day.schoolName}</h1><h2>Jadual relief · {day.date}</h2><p>{day.stats.absent} guru tidak hadir · {day.stats.total} waktu · {day.stats.pending} belum ditetapkan</p>
+    <table><thead><tr><th>Bil.</th><th>Masa</th><th>Kelas / subjek</th><th>Guru asal</th><th>Guru ganti</th><th>Catatan</th></tr></thead><tbody>{day.tasks.map((t,i) => <tr key={t.id}><td>{i+1}</td><td>{clock(t.start)}–{clock(t.end)}<br/>Waktu {t.period}</td><td>{t.classLabel}<br/>{t.subject}{t.room && <><br/>{t.room}</>}</td><td>{t.original}</td><td>{t.assignment?.teacherName || 'BELUM DITETAPKAN'}</td><td>{t.assignment?.note}{t.warnings.length > 0 && <><br/>SEMAK · {t.warnings.join(' ')}</>}</td></tr>)}</tbody></table>
+    {!day.tasks.length && <p>Tiada waktu relief pada tarikh ini.</p>}<p>Sumber jadual · {day.schedule?.label}</p></article>;
+}

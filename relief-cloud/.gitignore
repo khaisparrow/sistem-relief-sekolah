@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.local/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.log
+test-results/
+playwright-report/
+*.pdf
+*.csv
+*.xlsx
+*.zip
