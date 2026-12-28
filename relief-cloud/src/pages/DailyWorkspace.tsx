@@ -1,24 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CheckCheck, Clock3, FileUp, Plus, Printer, Search, Sparkles, Trash2, UsersRound, X } from 'lucide-react';
+import { Check, CheckCheck, Clock3, FileUp, Printer, Search, Sparkles, UsersRound, X } from 'lucide-react';
 import type { AbsenceInput, Choice, DayView, Proposal, Task } from '../../shared/model';
 import { REASONS } from '../../shared/model';
-import { clock, weekday } from '../../shared/domain';
+import { clock } from '../../shared/domain';
 import { api, type Me, type MutationResult } from '../api';
 import { PrintView } from '../components/PrintView';
 
 type QueueEntry = AbsenceInput & { name: string };
 interface Props { day: DayView; date: string; tab:'relief'|'summary'|'absences'; me:Me; onBusy:(busy:boolean)=>void; onImport:()=>void; onLatest:()=>void }
-function readDraft(key:string): {queue:QueueEntry[];proposal:Proposal|null} {
-  try { const value=JSON.parse(sessionStorage.getItem(key)||'null'); if(value&&Array.isArray(value.queue))return value; } catch { /* A damaged draft can be rebuilt from saved records. */ }
-  return {queue:[],proposal:null};
+interface AbsenceForm { teacherId:string; reason:string; extra:string; partial:boolean; start:string; end:string }
+const blankAbsence=():AbsenceForm=>({teacherId:'',reason:'',extra:'',partial:false,start:'07:30',end:'14:50'});
+function fromLegacy(entry?:QueueEntry):AbsenceForm {
+  return entry?{teacherId:entry.teacherId,reason:REASONS.includes(entry.reason)?entry.reason:'',extra:REASONS.includes(entry.reason)?'':entry.reason,partial:entry.start!=='00:00'||entry.end!=='23:59',start:entry.start,end:entry.end}:blankAbsence();
+}
+function readDraft(key:string): {queue:QueueEntry[];proposal:Proposal|null;absence:AbsenceForm} {
+  try {
+    const value=JSON.parse(sessionStorage.getItem(key)||'null');
+    if(value&&Array.isArray(value.queue))return {...value,absence:value.absence||fromLegacy(value.queue[0])};
+  } catch { /* A damaged draft can be rebuilt from saved records. */ }
+  return {queue:[],proposal:null,absence:blankAbsence()};
 }
 export function DailyWorkspace({day,date,tab,me,onBusy,onImport,onLatest}:Props) {
   const client=useQueryClient(), draftKey=`relief-draft:${me.email}:${date}`;
   const [draft,setDraft]=useState(()=>readDraft(draftKey));
-  const [selected,setSelected]=useState<string[]>([]),[reason,setReason]=useState(''),[extra,setExtra]=useState('');
-  const [partial,setPartial]=useState(false),[start,setStart]=useState('07:30'),[end,setEnd]=useState('14:50');
-  const [teacherSearch,setTeacherSearch]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState('');
+  const {teacherId,reason,extra,partial,start,end}=draft.absence;
+  const setAbsence=(value:Partial<AbsenceForm>)=>setDraft(d=>({...d,absence:{...d.absence,...value}}));
+  const [search,setSearch]=useState(''),[status,setStatus]=useState('');
   const [busy,setBusy]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false);
   const [manual,setManual]=useState<Task|null>(null),[manualTeacher,setManualTeacher]=useState(''),[manualNote,setManualNote]=useState('');
   const modalRef=useRef<HTMLElement>(null), busyRef=useRef(busy);busyRef.current=busy;
@@ -36,9 +44,9 @@ export function DailyWorkspace({day,date,tab,me,onBusy,onImport,onLatest}:Props)
     element.addEventListener('keydown',handler);return()=>{element.removeEventListener('keydown',handler);previous?.focus();};
   },[manual]);
   useEffect(()=>{
-    const handler=(event:BeforeUnloadEvent)=>{if(queue.length||proposal?.choices.length){event.preventDefault();event.returnValue='';}};
+    const handler=(event:BeforeUnloadEvent)=>{if(teacherId||reason||extra||queue.length||proposal?.choices.length){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler);
-  },[queue.length,proposal]);
+  },[teacherId,reason,extra,queue.length,proposal]);
   const candidates=useQuery({queryKey:['candidates',date,manual?.id,day.revision],queryFn:()=>api<{revision:string;candidates:{id:string;name:string;reasons:string[];count:number}[]}>(`candidates?date=${date}&lessonId=${encodeURIComponent(manual!.id)}`),enabled:!!manual});
   function updateDay(result:MutationResult) {
     client.setQueryData(['day',date,me.email],result.day);
@@ -50,17 +58,17 @@ export function DailyWorkspace({day,date,tab,me,onBusy,onImport,onLatest}:Props)
     catch(e){setError((e as Error).message);void client.invalidateQueries({queryKey:['day',date]});}
     finally{setBusy('');}
   }
-  function addQueue() {
+  function saveAbsence() {
     setError('');
     const joined=[reason,extra.trim()].filter(Boolean).join(' — ');
-    if(!selected.length){setError('Tandakan sekurang-kurangnya seorang guru.');return;}
+    const teacher=day.teachers.find(t=>t.id===teacherId);
+    if(!teacher||day.absences.some(a=>a.teacherId===teacherId)){setError('Pilih guru yang belum direkod tidak hadir pada tarikh ini.');return;}
     if(joined.length>300){setError('Gabungan sebab dan catatan melebihi 300 aksara.');return;}
     if(partial&&(!start||!end||start>=end)){setError('Semak masa mula dan tamat.');return;}
-    const entries=selected.flatMap(id=>{
-      const t=day.teachers.find(t=>t.id===id);
-      return t&&!queue.some(a=>a.teacherId===id)&&!day.absences.some(a=>a.teacherId===id)?[{teacherId:id,name:t.name,start:partial?start:'00:00',end:partial?end:'23:59',reason:joined}]:[];
-    });
-    setDraft(d=>({...d,queue:[...d.queue,...entries]}));setSelected([]);
+    void perform('absences',{date,scheduleId:day.schedule!.id,entries:[{teacherId,start:partial?start:'00:00',end:partial?end:'23:59',reason:joined}]},()=>setDraft(d=>{
+      const remaining=d.queue.filter(a=>a.teacherId!==teacherId);
+      return {...d,queue:remaining,absence:fromLegacy(remaining[0])};
+    }),`Ketidakhadiran ${teacher.name} disimpan.`);
   }
   async function generate() {
     if(proposal?.choices.length&&!confirm('Gantikan cadangan yang belum disimpan?'))return;
@@ -73,8 +81,7 @@ export function DailyWorkspace({day,date,tab,me,onBusy,onImport,onLatest}:Props)
     if(!confirm(`Reset ${count} penetapan pada ${date}? Penetapan menjadi BATAL dan rekod ketidakhadiran kekal.`))return;
     void perform('reset',{date,revision:day.revision,confirmed:true,count},()=>setDraft(d=>({...d,proposal:null})),'Penetapan ditandakan BATAL. Cadangan baharu boleh dijana.');
   }
-  const eligible=day.teachers.filter(t=>!day.absences.some(a=>a.teacherId===t.id)&&!queue.some(a=>a.teacherId===t.id));
-  const filteredTeachers=eligible.filter(t=>t.name.toLowerCase().includes(teacherSearch.toLowerCase()));
+  const eligible=day.teachers.filter(t=>!day.absences.some(a=>a.teacherId===t.id));
   const filteredTasks=day.tasks.filter(t=>(!status||t.status===status)&&`${t.original} ${t.classLabel} ${t.subject} ${t.assignment?.teacherName??''}`.toLowerCase().includes(search.toLowerCase()));
   const pending=day.stats.pending;
   return <>
@@ -87,15 +94,14 @@ export function DailyWorkspace({day,date,tab,me,onBusy,onImport,onLatest}:Props)
       {!day.schedule&&<section className="empty-panel"><FileUp size={32}/><h2>Sediakan jadual sekolah</h2><p>{me.role==='admin'?'Import fail CSV, Excel atau JSON daripada JadualPDF untuk memulakan relief.':'Pentadbir perlu mengimport jadual sekolah dahulu.'}</p>{me.role==='admin'&&<button className="primary" onClick={onImport}>Import jadual</button>}</section>}
       {tab==='relief'&&day.schedule&&<div className="daily-grid">
         <aside className="panel absence-editor"><div className="panel-heading"><h2>Rekod ketidakhadiran</h2><span className="subtle">{date}</span></div>
-          <fieldset disabled={!!busy}><label>Sebab ketidakhadiran<select aria-label="Sebab ketidakhadiran" value={reason} onChange={e=>setReason(e.target.value)}><option value="">Pilih sebab</option>{REASONS.map(r=><option key={r}>{r}</option>)}</select></label>
-          <label>Sebab lain / catatan<input aria-label="Sebab lain" value={extra} maxLength={300} onChange={e=>setExtra(e.target.value)} placeholder="Jika tiada dalam pilihan"/></label>
-          <label>Tempoh<select aria-label="Tempoh" value={partial?'partial':'all'} onChange={e=>setPartial(e.target.value==='partial')}><option value="all">Sepanjang hari</option><option value="partial">Sebahagian hari</option></select></label>
-          {partial&&<div className="two-fields"><label>Mula<input type="time" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Tamat<input type="time" value={end} onChange={e=>setEnd(e.target.value)}/></label></div>}
-          <label>Pilih guru<span className="input-icon"><Search size={16}/><input aria-label="Cari guru untuk ketidakhadiran" value={teacherSearch} onChange={e=>setTeacherSearch(e.target.value)} placeholder="Cari nama guru…"/></span></label>
-          <div className="teacher-picker">{filteredTeachers.map(t=><label className="check-row" key={t.id}><input type="checkbox" checked={selected.includes(t.id)} onChange={e=>setSelected(s=>e.target.checked?[...s,t.id]:s.filter(id=>id!==t.id))}/><span>{t.name}</span></label>)}{!filteredTeachers.length&&<p className="empty-small">Tiada guru sepadan.</p>}</div>
-          <button className="secondary full" onClick={addQueue} disabled={!selected.length}><Plus size={16}/>Tambah {selected.length||''} ke senarai</button></fieldset>
-          {!!queue.length&&<div className="queue-section"><div className="panel-heading"><h3>Semak sebelum simpan</h3><span className="count-badge">{queue.length}</span></div><fieldset disabled={!!busy}><div className="queue-scroll">{queue.map((a,i)=><div key={a.teacherId} className="queue-row"><div className="row-between"><strong>{a.name}</strong><button className="icon-button" aria-label={`Buang ${a.name}`} onClick={()=>setDraft(d=>({...d,queue:d.queue.filter((_,j)=>j!==i)}))}><X size={15}/></button></div><input aria-label={`Sebab ${a.name}`} value={a.reason} maxLength={300} onChange={e=>setDraft(d=>({...d,queue:d.queue.map((q,j)=>j===i?{...q,reason:e.target.value}:q)}))}/><div className="two-fields"><input aria-label={`Mula ${a.name}`} type="time" value={a.start} onChange={e=>setDraft(d=>({...d,queue:d.queue.map((q,j)=>j===i?{...q,start:e.target.value}:q)}))}/><input aria-label={`Tamat ${a.name}`} type="time" value={a.end} onChange={e=>setDraft(d=>({...d,queue:d.queue.map((q,j)=>j===i?{...q,end:e.target.value}:q)}))}/></div></div>)}</div>
-          <button className="primary full" onClick={()=>void perform('absences',{date,scheduleId:day.schedule!.id,entries:queue.map(({name:_,...a})=>a)},()=>setDraft(d=>({...d,queue:[]})),`${queue.length} ketidakhadiran disimpan.`)}>{busy==='absences'?'Menyimpan…':`Simpan ${queue.length} ketidakhadiran`}</button></fieldset></div>}
+          <form onSubmit={e=>{e.preventDefault();if(!busy)saveAbsence();}}><fieldset disabled={!!busy}>
+          <label>Guru tidak hadir<select aria-label="Guru tidak hadir" required value={teacherId} onChange={e=>setAbsence({teacherId:e.target.value})}><option value="">Pilih guru</option>{eligible.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}{teacherId&&!eligible.some(t=>t.id===teacherId)&&<option value={teacherId} disabled>Guru telah direkod atau tiada dalam jadual ini</option>}</select></label>
+          <label>Sebab ketidakhadiran<select aria-label="Sebab ketidakhadiran" value={reason} onChange={e=>setAbsence({reason:e.target.value})}><option value="">Pilih sebab</option>{REASONS.map(r=><option key={r}>{r}</option>)}</select></label>
+          <label>Sebab lain / catatan<input aria-label="Sebab lain" value={extra} maxLength={300} onChange={e=>setAbsence({extra:e.target.value})} placeholder="Jika tiada dalam pilihan"/></label>
+          <label>Tempoh<select aria-label="Tempoh" value={partial?'partial':'all'} onChange={e=>setAbsence({partial:e.target.value==='partial'})}><option value="all">Sepanjang hari</option><option value="partial">Sebahagian hari</option></select></label>
+          {partial&&<div className="two-fields"><label>Mula<input type="time" value={start} onChange={e=>setAbsence({start:e.target.value})}/></label><label>Tamat<input type="time" value={end} onChange={e=>setAbsence({end:e.target.value})}/></label></div>}
+          {queue.length>0&&<p className="inline-warning">{queue.length} draf daripada borang lama masih belum disimpan. Semak dan simpan setiap guru satu persatu.</p>}
+          <button className="primary full" type="submit" disabled={!eligible.some(t=>t.id===teacherId)}><Check size={16}/>{busy==='absences'?'Menyimpan…':'Simpan ketidakhadiran'}</button></fieldset></form>
         </aside>
         <section className="panel relief-panel"><div className="panel-heading"><div><h2>Penetapan relief</h2><p className="subtle">Semak calon dan agihkan waktu secara berkumpulan.</p></div><button className="icon-button" aria-label="Cetak jadual" onClick={()=>window.print()}><Printer size={19}/></button></div>
           <div className="action-bar"><button className="primary" disabled={!!busy||!pending} onClick={()=>void generate()}><Sparkles size={17}/>{busy==='suggest'?'Menyusun cadangan…':'Cadangkan guru ganti'}</button><button className="danger-quiet" disabled={!!busy||!day.stats.activeAssignments} onClick={reset}>Reset penetapan</button></div>

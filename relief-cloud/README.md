@@ -4,7 +4,7 @@ Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan
 
 ## Apa yang boleh dibuat
 
-- Rekod ramai guru tidak hadir dalam satu simpanan; sebab dalam menu pilihan serta catatan bebas, sepanjang atau sebahagian hari.
+- Pilih dan simpan guru tidak hadir seorang pada satu masa; sebab dalam menu pilihan serta catatan bebas, sepanjang atau sebahagian hari.
 - Cadangkan guru yang tersedia berdasarkan masa sebenar, ketidakhadiran, pengajaran dan relief sedia ada. Agihan mengutamakan bilangan relief harian, kemudian beban pengajaran asal. Cadangan perlu disemak sebelum disimpan.
 - Simpan penetapan secara berkumpulan atau pilih/tukar seorang guru secara manual.
 - Tab Relief Harian, Ringkasan Guru, Senarai Guru Tidak Hadir serta cetakan A4 melintang.
@@ -18,7 +18,7 @@ Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan
 2. Masukkan e-mel yang dibenarkan dan tekan **Hantar kod**. Semak peti masuk / spam, kemudian masukkan kod enam digit. Tidak perlu langganan ChatGPT untuk menggunakan aplikasi ini.
 3. Pentadbir buka **Import jadual**, pilih fail eksport JadualPDF dan tetapkan nama edisi serta tarikh kuat kuasa.
 4. Semak jumlah guru, padanan nama dan perubahan penetapan, kemudian sahkan import.
-5. Pada **Relief harian**, pilih tarikh, sebab dan guru tidak hadir. Tambah ke senarai, semak, kemudian simpan sekali.
+5. Pada **Relief harian**, pilih tarikh dan seorang guru tidak hadir, isi sebab serta tempoh, kemudian tekan **Simpan ketidakhadiran**. Ulang untuk guru seterusnya.
 6. Tekan **Cadangkan guru ganti**, semak calon dan catatan, tandakan pengesahan, kemudian simpan penetapan.
 
 Semak tarikh kuat kuasa jika senarai guru kelihatan seperti jadual lama. Jadual bagi tarikh terdahulu memang menggunakan edisi yang berkuat kuasa pada tarikh itu. Aplikasi menyediakan butang untuk membuka edisi terkini.
@@ -81,6 +81,16 @@ npm run deploy
 ```
 
 Setiap arahan `secret put` meminta nilainya secara tersembunyi. `ADMIN_EMAILS`: e-mel pentadbir dipisahkan koma. `ALLOWED_EMAILS`: semua e-mel yang dibenarkan, **termasuk pentadbir**. Pentadbir boleh mengimport jadual; AJK boleh mengurus relief harian. Nama sekolah boleh ditetapkan melalui `SCHOOL_NAME` dalam `wrangler.jsonc` sebelum deployment.
+
+Untuk menambah AJK melalui pelayar:
+
+1. Log masuk [Cloudflare Dashboard](https://dash.cloudflare.com/), buka **Workers & Pages** dan pilih **relief-sekolah-cloud** (atau nama Worker sekolah sendiri).
+2. Buka **Settings → Variables and Secrets**, kemudian sunting / gantikan nilai secret **ALLOWED_EMAILS**.
+3. Masukkan senarai penuh e-mel, dipisahkan koma, termasuk pentadbir dan semua AJK yang masih perlu akses. Nilai secret lama disembunyikan, jadi simpan senarai lengkap sendiri sebelum menggantikannya.
+4. Contoh format: `admin@example.com,ajk1@example.com,ajk2@example.com`. Gantikan dengan e-mel sebenar; jangan salin alamat contoh sebagai akses sebenar.
+5. Tekan **Deploy** untuk menggunakan perubahan. Setiap AJK membuka pautan aplikasi sama, menggunakan e-mel sendiri dan mengesahkan kod OTP daripada peti masuk mereka.
+
+Rujukan langkah dashboard: [Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 Untuk menambah AJK, kemas kini `ALLOWED_EMAILS` dengan senarai lengkap, termasuk semua pengguna sedia ada. Gunakan e-mel berasingan bagi setiap petugas supaya rekod pencipta tepat. Seorang yang sekadar mengetahui pautan tidak boleh membaca data tanpa pengesahan serta kebenaran pelayan.
 
