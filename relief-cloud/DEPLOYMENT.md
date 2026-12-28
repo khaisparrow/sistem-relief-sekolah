@@ -7,10 +7,12 @@
 - Database: `relief`, branch `production`
 - Pengesahan: Neon Auth, kod e-mel; peranan ditentukan oleh Worker.
 
-Pentadbir awal menggunakan e-mel pemilik akaun Neon / GitHub yang disambungkan. E-mel sebenar disimpan dalam Worker secrets, bukan fail ini. Log masuk pertama serta penerimaan OTP perlu diuji oleh pemilik e-mel. Untuk memberi akses kepada AJK lain, kemas kini `ALLOWED_EMAILS` dalam Worker dengan senarai penuh seperti diterangkan dalam README.
+Pentadbir awal menggunakan e-mel pemilik akaun Neon / GitHub yang disambungkan. E-mel sebenar disimpan dalam Worker secrets, bukan fail ini. Log masuk pertama serta penerimaan OTP perlu diuji oleh pemilik e-mel. Untuk memberi atau membatalkan akses AJK, pentadbir menggunakan menu **Pengurusan AJK** dalam aplikasi. Senarai lama `ALLOWED_EMAILS` dipindahkan sekali ke Neon; selepas itu menu ini mengurus keahlian terus dalam pangkalan data. Akaun pentadbir kekal ditentukan oleh `ADMIN_EMAILS` dan dilindungi daripada dibuang melalui menu ini.
 
 Skema pangkalan data telah dipasang. Data jadual dan rekod operasi Google Sheets belum diimport atau dipindahkan. Import fail jadual melalui aplikasi selepas log masuk. Data contoh hanya digunakan dalam PostgreSQL setempat.
 
 Semakan: TypeScript, build, ujian PostgreSQL / akses, aliran pelayar dua akaun setempat dan paparan login live. API live memerlukan pengesahan. Belum ada ujian beban penggunaan sekolah penuh atau pengesahan OTP live oleh pemilik e-mel.
 
 Penerbitan awal dibuat menggunakan Wrangler pada komputer yang sudah disambungkan. Deployment automatik daripada GitHub memerlukan konfigurasi secrets CI dalam README. Penyedia e-mel bersama Neon masih digunakan untuk percubaan; sediakan SMTP sekolah sebelum penggunaan penuh.
+
+Migrasi `002_coordinator_access.sql` menambah jadual keahlian AJK dan penanda pemindahan awal. Migrasi telah diuji pada branch Neon `dev-ajk-access` sebelum dipasang pada production. Branch pembangunan ini dikekalkan berasingan untuk semakan seterusnya. Lencana sekolah menggunakan imej asal yang dibekalkan pemilik projek.

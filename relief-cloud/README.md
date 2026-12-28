@@ -10,6 +10,8 @@ Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan
 - Tab Relief Harian, Ringkasan Guru, Senarai Guru Tidak Hadir serta cetakan A4 melintang.
 - Reset penetapan untuk satu tarikh: rekod relief ditandakan **BATAL**, rekod ketidakhadiran kekal.
 - Import jadual baharu melalui CSV / Excel / JSON; pratonton, padanan identiti guru dan tarikh kuat kuasa. Versi terdahulu disimpan untuk rujukan tarikh lama.
+- Menu **Pengurusan AJK** untuk pentadbir menambah / membuang e-mel tanpa membuka Cloudflare.
+- Lencana SMK Taman Desa 2 pada halaman log masuk, navigasi dan cetakan.
 - Beberapa AJK boleh bekerja pada tarikh sama. Rekod guru berlainan digabungkan. Pertindihan sebenar ditolak oleh pelayan dan transaksi pangkalan data.
 
 ## Untuk cikgu: penggunaan pertama
@@ -61,7 +63,7 @@ Jangan dedahkan mod setempat ke internet. Pilihan akaun contoh hanya tersedia da
 
 1. Cipta projek Neon PostgreSQL, sebaiknya berhampiran Malaysia, contohnya Singapore.
 2. Cipta pangkalan data `relief`. Salin connection string untuk pelayan.
-3. Jalankan SQL dalam `migrations/001_initial.sql` melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
+3. Jalankan semua fail SQL dalam folder `migrations/` mengikut urutan nama (`001`, kemudian `002`) melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
 4. Aktifkan Neon Auth pada pangkalan data sama. Aktifkan Email OTP / e-mel dengan kod, benarkan pendaftaran serta wajibkan pengesahan e-mel. Salin **Auth URL**.
 5. Tambah origin aplikasi Cloudflare yang lengkap, contohnya `https://relief-sekolah-cloud.nama-akaun.workers.dev`, dalam **Trusted domains / origins** Neon Auth.
 
@@ -80,19 +82,21 @@ npx wrangler secret put ALLOWED_EMAILS
 npm run deploy
 ```
 
-Setiap arahan `secret put` meminta nilainya secara tersembunyi. `ADMIN_EMAILS`: e-mel pentadbir dipisahkan koma. `ALLOWED_EMAILS`: semua e-mel yang dibenarkan, **termasuk pentadbir**. Pentadbir boleh mengimport jadual; AJK boleh mengurus relief harian. Nama sekolah boleh ditetapkan melalui `SCHOOL_NAME` dalam `wrangler.jsonc` sebelum deployment.
+Setiap arahan `secret put` meminta nilainya secara tersembunyi. `ADMIN_EMAILS`: e-mel pentadbir dipisahkan koma. `ALLOWED_EMAILS`: senarai AJK permulaan untuk dipindahkan sekali ke Neon. `ADMIN_EMAILS` menentukan pentadbir yang dilindungi. Pentadbir boleh mengimport jadual; AJK boleh mengurus relief harian. Nama sekolah boleh ditetapkan melalui `SCHOOL_NAME` dalam `wrangler.jsonc` sebelum deployment.
 
-Untuk menambah AJK melalui pelayar:
+Untuk menambah atau membuang AJK:
 
-1. Log masuk [Cloudflare Dashboard](https://dash.cloudflare.com/), buka **Workers & Pages** dan pilih **relief-sekolah-cloud** (atau nama Worker sekolah sendiri).
-2. Buka **Settings → Variables and Secrets**, kemudian sunting / gantikan nilai secret **ALLOWED_EMAILS**.
-3. Masukkan senarai penuh e-mel, dipisahkan koma, termasuk pentadbir dan semua AJK yang masih perlu akses. Nilai secret lama disembunyikan, jadi simpan senarai lengkap sendiri sebelum menggantikannya.
-4. Contoh format: `admin@example.com,ajk1@example.com,ajk2@example.com`. Gantikan dengan e-mel sebenar; jangan salin alamat contoh sebagai akses sebenar.
-5. Tekan **Deploy** untuk menggunakan perubahan. Setiap AJK membuka pautan aplikasi sama, menggunakan e-mel sendiri dan mengesahkan kod OTP daripada peti masuk mereka.
+1. Log masuk aplikasi menggunakan akaun pentadbir.
+2. Buka menu **Pengurusan AJK**.
+3. Masukkan e-mel AJK sebenar dan tekan **Tambah AJK**. Alamat dibersihkan dan huruf besar / kecil dianggap alamat yang sama; e-mel yang sudah aktif tidak diduakan.
+4. Untuk membatalkan kebenaran, tekan **Buang akses** di sebelah e-mel dan sahkan. Rekod relief dan ketidakhadiran terdahulu dikekalkan.
+5. AJK baharu membuka pautan aplikasi sama dan mengesahkan kod OTP melalui e-mel sendiri. Tiada jemputan e-mel dihantar oleh tindakan menambah akses; maklumkan pautan kepada AJK sendiri.
 
-Rujukan langkah dashboard: [Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+Menu dan API pengurusan ini hanya untuk pentadbir. Akaun pentadbir tidak boleh dibuang melalui menu AJK; perubahan pentadbir masih menggunakan `ADMIN_EMAILS` di Cloudflare. Senarai akses lama daripada `ALLOWED_EMAILS` dipindahkan sekali sahaja pada penggunaan senarai akses yang pertama. Selepas itu, **Neon menjadi sumber senarai AJK**; mengubah `ALLOWED_EMAILS` tidak menambah semula e-mel yang telah dibuang.
 
-Untuk menambah AJK, kemas kini `ALLOWED_EMAILS` dengan senarai lengkap, termasuk semua pengguna sedia ada. Gunakan e-mel berasingan bagi setiap petugas supaya rekod pencipta tepat. Seorang yang sekadar mengetahui pautan tidak boleh membaca data tanpa pengesahan serta kebenaran pelayan.
+Kebenaran AJK disemak pada pelayan untuk setiap permintaan API dan sebelum permintaan OTP / pengesahan kod. Selepas akses dibuang, permintaan seterusnya ditolak walaupun JWT lama belum tamat. Paparan yang sudah terbuka tidak boleh ditarik balik dari ingatan pelayar; permintaan yang telah diterima sebelum pembatalan mungkin selesai. Penambahan semula mesti dilakukan secara jelas melalui borang. Perubahan direkodkan dalam `audit_events`; buang akses menandakan keahlian tidak aktif, bukan memadam akaun Neon Auth atau sejarah operasi.
+
+Gunakan e-mel berasingan bagi setiap petugas supaya rekod pencipta tepat. Seseorang yang sekadar mengetahui pautan tidak boleh membaca data tanpa pengesahan dan kebenaran pelayan.
 
 Jangan letak connection string dalam React, fail berawalan `VITE_`, GitHub atau gambar skrin. `.env.example` hanya contoh; `.env`, `.dev.vars` dan `.local` dikecualikan daripada Git.
 
@@ -128,6 +132,10 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Ujian menggunakan PostgreSQL sebenar melalui PGlite secara setempat: import, penulisan serentak, idempotensi, pertindihan, rollback, reset BATAL dan kawalan akses. Ujian tempatan tidak memerlukan kata laluan Neon. Ujian pelayar pembangunan dibuat berasingan; pengesahan kod e-mel sebenar perlu dilengkapkan oleh pemilik e-mel semasa percubaan aplikasi live.
+Ujian menggunakan PostgreSQL sebenar melalui PGlite secara setempat: import, penulisan serentak, idempotensi, pertindihan, rollback, reset BATAL, akses pentadbir, migrasi senarai lama serta penolakan JWT yang sama selepas keahlian dibatalkan. Ujian tempatan tidak memerlukan kata laluan Neon. Ujian pelayar pembangunan dibuat berasingan; pengesahan kod e-mel sebenar perlu dilengkapkan oleh pemilik e-mel semasa percubaan aplikasi live.
 
 Rujukan: [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), [Neon JWT](https://neon.com/docs/auth/guides/plugins/jwt), [Neon Email OTP](https://neon.com/docs/auth/guides/plugins/email-otp).
+
+## Lencana sekolah
+
+`public/smk-taman-desa-2.png` ialah imej asal yang dibekalkan oleh pemilik projek. Aplikasi menggunakan fail sama pada halaman log masuk, navigasi dan cetakan, tanpa mereka semula lencana. Tukar fail serta nama sekolah dalam komponen / konfigurasi jika menyesuaikan aplikasi ini untuk sekolah lain.

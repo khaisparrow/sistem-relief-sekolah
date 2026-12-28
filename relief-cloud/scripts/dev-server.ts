@@ -5,7 +5,7 @@ import { handle } from '../worker/index';
 
 await mkdir('.local', { recursive: true });
 const database = await localDatabase('.local/postgres', true);
-const env = { LOCAL_DEVELOPMENT: 'true', SCHOOL_NAME: 'Sekolah Contoh · Mod Setempat' };
+const env = { LOCAL_DEVELOPMENT: 'true', SCHOOL_NAME: 'SMK Taman Desa 2 · Mod Setempat', ADMIN_EMAILS:'admin@example.test', ALLOWED_EMAILS:'admin@example.test,ajk1@example.test,ajk2@example.test' };
 const server = createServer(async (incoming, outgoing) => {
   try {
     const headers = new Headers();

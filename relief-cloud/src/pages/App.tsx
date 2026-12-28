@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpenCheck, CalendarDays, ClipboardList, FileUp, LogOut, RefreshCw, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ClipboardList, FileUp, LogOut, RefreshCw, ShieldCheck, UsersRound, UserCog, type LucideIcon } from 'lucide-react';
 import { api, ApiError, localUser, type Me } from '../api';
 import { signOut } from '../auth';
 import { Login } from './Login';
@@ -8,10 +8,12 @@ import type { DayView } from '../../shared/model';
 import { today } from '../../shared/domain';
 import { DailyWorkspace } from './DailyWorkspace';
 import { ImportPage } from './ImportPage';
+import { AccessPage } from './AccessPage';
+import { SchoolBadge } from '../components/SchoolBadge';
 
 export function App() {
   const client = useQueryClient();
-  const [date,setDate] = useState(today()), [tab,setTab] = useState<'relief'|'summary'|'absences'|'import'>('relief');
+  const [date,setDate] = useState(today()), [tab,setTab] = useState<'relief'|'summary'|'absences'|'import'|'access'>('relief');
   const [busy,setBusy] = useState(false), [notice,setNotice] = useState('');
   const me = useQuery({ queryKey:['me'], queryFn:()=>api<Me>('me'), retry:false });
   const day = useQuery({ queryKey:['day',date,me.data?.email], queryFn:()=>api<DayView>('day?date='+date), enabled:!!me.data });
@@ -27,11 +29,11 @@ export function App() {
     { key:'summary' as const, icon:UsersRound, label:'Ringkasan guru' },
     { key:'absences' as const, icon:ClipboardList, label:'Guru tidak hadir' }
   ];
-  if (me.data?.role === 'admin') navigation.push({ key:'import',icon:FileUp,label:'Import jadual' });
-  const title = tab === 'relief' ? 'Relief harian' : tab === 'summary' ? 'Ringkasan guru' : tab === 'absences' ? 'Senarai guru tidak hadir' : 'Import jadual';
+  if (me.data?.role === 'admin') navigation.push({ key:'import',icon:FileUp,label:'Import jadual' },{key:'access',icon:UserCog,label:'Pengurusan AJK'});
+  const title = tab === 'relief' ? 'Relief harian' : tab === 'summary' ? 'Ringkasan guru' : tab === 'absences' ? 'Senarai guru tidak hadir' : tab==='access'?'Pengurusan AJK':'Import jadual';
   if(!import.meta.env.DEV&&me.error instanceof ApiError&&me.error.status===401)return <Login/>;
   return <div className="app-shell">
-    <aside className="sidebar screen-only"><a href="/" className="brand"><span className="brand-symbol"><BookOpenCheck size={24}/></span><span>Relief<span className="brand-sub">SEKOLAH</span></span></a>
+    <aside className="sidebar screen-only"><a href="/" className="brand school-brand"><SchoolBadge/><span>Relief<span className="brand-school">SMK Taman Desa 2</span></span></a>
       <nav aria-label="Navigasi utama">{navigation.map(item=><button key={item.key} className={tab===item.key?'nav-item active':'nav-item'} disabled={busy} onClick={()=>setTab(item.key)}><item.icon size={19}/>{item.label}</button>)}</nav>
       <div className="sidebar-bottom"><ShieldCheck size={18}/><span>{me.data?.role==='admin'?'Pentadbir':'AJK relief'}<small>{me.data?.email || 'Menyemak akses…'}</small></span></div>
     </aside>
@@ -44,7 +46,7 @@ export function App() {
       {notice && <div className="info-banner screen-only" role="status">{notice}<button className="text-button" onClick={()=>setNotice('')}>Tutup</button></div>}
       {(me.error || day.error) && <div className="error-banner screen-only" role="alert">{(me.error||day.error)?.message}<button className="text-button" onClick={()=>location.reload()}>Cuba semula</button></div>}
       {!me.data || !day.data ? <div className="loading-grid" aria-busy={true}>{!me.error&&!day.error&&Array.from({length:4},(_,i)=><div key={i} className="skeleton"/>)}</div> : <>
-        {tab==='import' ? <ImportPage key={me.data.email} onBusy={setBusy} onComplete={effective=>{setDate(effective>today()?effective:today());setTab('relief');void client.invalidateQueries({queryKey:['day']});}}/> :
+        {tab==='access'?(me.data.role==='admin'?<AccessPage email={me.data.email} onBusy={setBusy}/>:null):tab==='import' ? <ImportPage key={me.data.email} onBusy={setBusy} onComplete={effective=>{setDate(effective>today()?effective:today());setTab('relief');void client.invalidateQueries({queryKey:['day']});}}/> :
           <DailyWorkspace key={date+me.data.email} date={date} day={day.data} tab={tab} me={me.data} onBusy={setBusy} onImport={()=>setTab('import')} onLatest={()=>setDate(day.data!.latestSchedule!.effectiveOn)} />}
       </>}
     </main>

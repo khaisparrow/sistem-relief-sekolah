@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Database, SqlClient } from '../worker/db';
 import { prepareImport } from '../shared/domain';
@@ -7,7 +7,7 @@ import { prepareImport } from '../shared/domain';
 export async function localDatabase(path?: string, demo = false) {
   const pg = new PGlite(path);
   await pg.waitReady;
-  await pg.exec(await readFile(resolve('migrations/001_initial.sql'), 'utf8'));
+  for(const file of (await readdir('migrations')).filter(f=>f.endsWith('.sql')).sort())await pg.exec(await readFile(resolve('migrations',file), 'utf8'));
   const db: Database = {
     read: fn => fn(pg as SqlClient),
     transaction: fn => pg.transaction(tx => fn(tx as SqlClient))

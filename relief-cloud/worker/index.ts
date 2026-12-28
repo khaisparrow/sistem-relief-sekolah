@@ -3,6 +3,7 @@ import type { ImportRequest } from '../shared/model';
 import { authenticate, authProxy, type AuthEnv } from './auth';
 import { neonDatabase, type Database } from './db';
 import { ReliefService } from './service';
+import { AccessService } from './access';
 
 export interface Env extends AuthEnv { DATABASE_URL?: string; SCHOOL_NAME?: string; ASSETS?: { fetch(request: Request): Promise<Response> } }
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
@@ -20,9 +21,11 @@ export async function handle(request: Request, env: Env, database?: Database): P
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
   try {
-    if(url.pathname.startsWith('/auth/'))return await authProxy(request,env);
-    const identity = await authenticate(request, env);
     const db = database ?? (env.DATABASE_URL ? neonDatabase(env.DATABASE_URL) : null);
+    const access=db?new AccessService(db,env):null;
+    const allowed=async(email:string)=>{assert(access,'Pangkalan data akses belum disambungkan.',503);return access.allowed(email);};
+    if(url.pathname.startsWith('/auth/'))return await authProxy(request,env,allowed);
+    const identity = await authenticate(request, env,allowed);
     if (url.pathname === '/api/me') return Response.json({ ...identity, today: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()) }, { headers });
     assert(db, 'Pangkalan data belum disambungkan.', 503);
     const service = new ReliefService(db, env.SCHOOL_NAME);
@@ -34,6 +37,7 @@ export async function handle(request: Request, env: Env, database?: Database): P
         case '/api/revision': result = await service.revision(dateValue(date)); break;
         case '/api/candidates': result = await service.candidates(dateValue(date), url.searchParams.get('lessonId') ?? ''); break;
         case '/api/import': assert(identity.role === 'admin', 'Akses pentadbir diperlukan.', 403); result = await service.importInfo(); break;
+        case '/api/access': result=await access!.list(identity);break;
         default: throw new AppError('Endpoint tidak ditemui.', 404);
       }
     } else if (request.method === 'POST') {
@@ -41,6 +45,7 @@ export async function handle(request: Request, env: Env, database?: Database): P
       assert(!origin || origin === url.origin, 'Asal permintaan tidak dibenarkan.', 403);
       const data = await body(request);
       if (url.pathname === '/api/suggest') result = await service.propose(dateValue(data.date));
+      else if(url.pathname==='/api/access/add'||url.pathname==='/api/access/remove')result=await access!.change(url.pathname.split('/').at(-1)!,data,identity);
       else if (url.pathname === '/api/import/preview' || url.pathname === '/api/import/commit') {
         assert(identity.role === 'admin', 'Import hanya untuk pentadbir.', 403);
         result = url.pathname.endsWith('/preview') ? await service.previewImport(data.payload as ImportRequest)
