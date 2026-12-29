@@ -1,4 +1,4 @@
-# Relief Sekolah — versi Cloud 2.0
+# Relief Sekolah — versi Cloud 2.1
 
 Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan **Neon PostgreSQL**. Kod disimpan di GitHub. Versi Google Apps Script / Google Sheets dalam projek asal terus boleh digunakan secara berasingan.
 
@@ -139,3 +139,23 @@ Rujukan: [Cloudflare Workers static assets](https://developers.cloudflare.com/wo
 ## Lencana sekolah
 
 `public/smk-taman-desa-2.png` ialah imej asal yang dibekalkan oleh pemilik projek. Aplikasi menggunakan fail sama pada halaman log masuk, navigasi dan cetakan, tanpa mereka semula lencana. Tukar fail serta nama sekolah dalam komponen / konfigurasi jika menyesuaikan aplikasi ini untuk sekolah lain.
+
+## Naik taraf 2.1 — sesi, jawatan dan tracker
+
+1. Pentadbir buka **Profil guru**, pilih tarikh kuat kuasa dan tetapkan semua Penolong Kanan, GKMP serta kaunselor. Simpan setiap profil yang disemak. Guru tanpa profil menggunakan kategori Guru biasa; sistem tidak meneka jawatan melalui nama.
+2. Pilih **Sesi sekolah: Pagi / Petang**. Jadual dan rekod sedia ada dipindahkan sebagai sesi pagi. Untuk mula sesi petang, pilih Petang dahulu dan import jadual petang. Fail mesti menggunakan masa sebenar format 24 jam.
+3. Jika guru sama mengajar kedua-dua sesi, padankan dengan identiti sedia ada semasa import. Jangan cipta identiti kedua untuk orang sama. Pertindihan jadual asal merentas sesi ditolak.
+4. Ketidakhadiran dan reset penetapan adalah mengikut tarikh serta sesi dipilih. Jika guru tidak hadir kedua-dua sesi, rekodkan pada kedua-duanya. Pilihan sepanjang sesi hanya meliputi sesi dipilih.
+5. Buka **Ringkasan guru** atau **Lihat tracker** untuk melihat guru yang sudah / belum diberi relief, pengajaran asal sehari, relief harian, mingguan dan bulanan. Kiraan merentas kedua-dua sesi bagi guru yang sama. Minggu ialah Isnin–Ahad dan bulan ialah bulan kalendar tarikh dipilih, termasuk penetapan akan datang dalam tempoh tersebut. Rekod BATAL tidak dikira.
+
+Limiter menggunakan **pengajaran asal sahaja**, dijumlahkan bagi hari sama merentas sesi. Guru biasa dengan **7 atau lebih** waktu, GKMP dengan **5 atau lebih**, dan kaunselor dengan **3 atau lebih** tidak boleh menerima relief melalui cadangan atau pilihan manual. Guru biasa yang mempunyai 6 waktu asal tidak disekat hanya kerana relief tambahan menjadikan jumlahnya 7 atau lebih. Agihan masih mengutamakan jumlah relief harian yang lebih rendah, kemudian relief minggu berkenaan serta pengajaran asal.
+
+PK dikecualikan daripada cadangan automatik. Pentadbir boleh membuka pilihan manual, menandakan **Tunjukkan Penolong Kanan untuk kecemasan**, dan mengisi sebab sekurang-kurangnya 10 aksara. Semakan pertindihan tetap terpakai. Sebab pengecualian disimpan bersama penetapan, identiti pencipta dan sejarah audit. AJK biasa tidak boleh menggunakan pengecualian ini.
+
+Jawatan mempunyai sejarah tarikh kuat kuasa. Peraturan limiter mula berkuat kuasa pada tarikh migrasi 2.1; rekod sebelum tarikh itu dikekalkan untuk rujukan. Perubahan profil tidak membatalkan penetapan secara automatik; penetapan yang tidak lagi sesuai ditandakan untuk semakan.
+
+Jalankan semua migrasi mengikut urutan: `001`, `002`, `003`, `004`. Migrasi menambah `session_absences` dan menyalin rekod lama dengan ID, status serta sebab yang sama. Jadual `absences` lama dikekalkan sebagai arkib, dengan jambatan untuk menangkap permintaan versi lama yang masih berjalan semasa deployment. Versi 2.1 menulis ketidakhadiran ke `session_absences`; laporan SQL baharu perlu menggunakan jadual itu. Tiada rekod ketidakhadiran atau relief lama dipadam.
+
+Kedua-dua sesi menggunakan aplikasi dan database yang sama. AJK sedia ada boleh memilih kedua-dua sesi; sekatan akses AJK mengikut sesi belum diperkenalkan dalam keluaran ini. Tarikh / sesi serta draf berasingan bagi setiap tab pelayar. Penetapan boleh memerlukan muat semula jika pengguna lain mengubah data harian semasa reset.
+
+Fasa selepas asas ini: pengurusan kecemasan dan slip perubahan terpilih, padanan partner mengajar, portal semakan guru serta bank bahan MMI. Ketua kelas murid tidak dimasukkan sebagai guru ganti.

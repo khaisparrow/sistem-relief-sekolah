@@ -1,9 +1,10 @@
-import { AppError, assert, dateValue } from '../shared/domain';
+import { AppError, assert, dateValue,sessionValue } from '../shared/domain';
 import type { ImportRequest } from '../shared/model';
 import { authenticate, authProxy, type AuthEnv } from './auth';
 import { neonDatabase, type Database } from './db';
 import { ReliefService } from './service';
 import { AccessService } from './access';
+import { ProfileService } from './profiles';
 
 export interface Env extends AuthEnv { DATABASE_URL?: string; SCHOOL_NAME?: string; ASSETS?: { fetch(request: Request): Promise<Response> } }
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
@@ -28,15 +29,16 @@ export async function handle(request: Request, env: Env, database?: Database): P
     const identity = await authenticate(request, env,allowed);
     if (url.pathname === '/api/me') return Response.json({ ...identity, today: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()) }, { headers });
     assert(db, 'Pangkalan data belum disambungkan.', 503);
-    const service = new ReliefService(db, env.SCHOOL_NAME);
+    const service = new ReliefService(db, env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi'));
     let result: unknown;
     if (request.method === 'GET') {
       const date = url.searchParams.get('date');
       switch (url.pathname) {
         case '/api/day': result = await service.day(dateValue(date)); break;
         case '/api/revision': result = await service.revision(dateValue(date)); break;
-        case '/api/candidates': result = await service.candidates(dateValue(date), url.searchParams.get('lessonId') ?? ''); break;
+        case '/api/candidates': {const allowPK=url.searchParams.get('allowPK')==='1';assert(!allowPK||identity.role==='admin','Pilihan PK hanya untuk pentadbir.',403);result=await service.candidates(dateValue(date),url.searchParams.get('lessonId')??'',allowPK);break;}
         case '/api/import': assert(identity.role === 'admin', 'Akses pentadbir diperlukan.', 403); result = await service.importInfo(); break;
+        case '/api/profiles': result=await new ProfileService(db).list(dateValue(date),identity);break;
         case '/api/access': result=await access!.list(identity);break;
         default: throw new AppError('Endpoint tidak ditemui.', 404);
       }
@@ -44,7 +46,8 @@ export async function handle(request: Request, env: Env, database?: Database): P
       const origin = request.headers.get('Origin');
       assert(!origin || origin === url.origin, 'Asal permintaan tidak dibenarkan.', 403);
       const data = await body(request);
-      if (url.pathname === '/api/suggest') result = await service.propose(dateValue(data.date));
+      if(url.pathname==='/api/profiles')result=await new ProfileService(db).save(data,identity);
+      else if (url.pathname === '/api/suggest') result = await service.propose(dateValue(data.date));
       else if(url.pathname==='/api/access/add'||url.pathname==='/api/access/remove')result=await access!.change(url.pathname.split('/').at(-1)!,data,identity);
       else if (url.pathname === '/api/import/preview' || url.pathname === '/api/import/commit') {
         assert(identity.role === 'admin', 'Import hanya untuk pentadbir.', 403);

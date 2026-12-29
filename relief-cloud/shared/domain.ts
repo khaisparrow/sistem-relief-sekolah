@@ -33,20 +33,37 @@ export const nameKey = (name: string) => name.normalize('NFKC').trim().replace(/
 export function sameSchedule(c: Context, scheduleId: unknown) {
   assert(c.schedule && scheduleId === c.schedule.id, 'Jadual telah berubah. Muat semula dan semak draf.', 409);
 }
-export function availability(c:Context) {
-  const roster=new Set(c.teachers.map(t=>t.id)),byId=new Map(c.lessons.map(l=>[l.id,l]));
-  const lessons=new Map<string,Lesson[]>(),absences=new Map<string,Absence[]>(),assignments=new Map<string,Assignment[]>();
-  for(const l of c.lessons)if(l.day===weekday(c.date))lessons.set(l.teacherId,[...(lessons.get(l.teacherId)||[]),l]);
-  for(const a of c.absences)if(a.status==='AKTIF')absences.set(a.teacherId,[...(absences.get(a.teacherId)||[]),a]);
-  const reserve=(a:Assignment)=>assignments.set(a.teacherId,[...(assignments.get(a.teacherId)||[]),a]);
-  for(const a of c.assignments)if(a.status==='AKTIF')reserve(a);
-  return {roster,byId,lessons,absences,assignments,reserve};
+export function sessionValue(value:unknown):'pagi'|'petang' {assert(value==='pagi'||value==='petang','Sesi tidak sah.');return value;}
+export const ROLE_LABELS={BIASA:'Guru biasa',GKMP:'GKMP',KAUNSELOR:'Kaunselor',PK:'Penolong Kanan'};
+export function policyReason(c:Context,id:string,allowPK=false,index=availability(c)){
+ if(c.policyEffectiveOn&&c.date<c.policyEffectiveOn)return '';
+ const role=index.roles.get(id)||'BIASA',count=index.lessons.get(id)?.length||0;
+ if(role==='PK')return allowPK?'':'Penolong Kanan: pilihan kecemasan pentadbir sahaja.';
+ const limit=role==='GKMP'?5:role==='KAUNSELOR'?3:7;
+ return count>=limit?`${ROLE_LABELS[role]} mempunyai ${count} waktu pengajaran asal (ambang ${limit}).`:'';
 }
-export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, excluded = '', index=availability(c)): string[] {
+export function availability(c:Context) {
+  const roles=new Map(c.teachers.map(t=>[t.id,t.role||'BIASA']));
+  const windows=new Map<string,{start:number;end:number}>();
+  for(const l of (c.allLessons||c.lessons))if(l.day===weekday(c.date)){const session=l.sessionId||c.sessionId||'pagi',old=windows.get(session);windows.set(session,{start:Math.min(old?.start??l.start,l.start),end:Math.max(old?.end??l.end,l.end)});}
+  const absenceOverlaps=(a:Absence,l:Lesson)=>{
+    if((a.sessionId||'pagi')===(l.sessionId||c.sessionId||'pagi'))return overlaps(a.start,a.end,l.start,l.end);
+    const window=windows.get(a.sessionId||'pagi');return !!window&&overlaps(Math.max(a.start,window.start),Math.min(a.end,window.end),l.start,l.end);
+  };
+  const roster=new Set(c.teachers.map(t=>t.id)),byId=new Map((c.allLessons||c.lessons).map(l=>[l.id,l]));
+  const lessons=new Map<string,Lesson[]>(),absences=new Map<string,Absence[]>(),assignments=new Map<string,Assignment[]>();
+  for(const l of (c.allLessons||c.lessons))if(l.day===weekday(c.date))lessons.set(l.teacherId,[...(lessons.get(l.teacherId)||[]),l]);
+  for(const a of (c.allAbsences||c.absences))if(a.status==='AKTIF')absences.set(a.teacherId,[...(absences.get(a.teacherId)||[]),a]);
+  const reserve=(a:Assignment)=>assignments.set(a.teacherId,[...(assignments.get(a.teacherId)||[]),a]);
+  for(const a of (c.allAssignments||c.assignments))if(a.status==='AKTIF')reserve(a);
+  return {roster,byId,lessons,absences,assignments,reserve,roles,absenceOverlaps};
+}
+export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, excluded = '', index=availability(c),allowPK=false): string[] {
   const reasons: string[] = [];
   if (!index.roster.has(teacherId)) return ['Guru tidak aktif dalam jadual ini.'];
+  const policy=policyReason(c,teacherId,allowPK,index);if(policy)reasons.push(policy);
   if (teacherId === lesson.teacherId) reasons.push('Guru asal bagi kelas ini.');
-  if (index.absences.get(teacherId)?.some(a => overlaps(a.start, a.end, lesson.start, lesson.end))) reasons.push('Tidak hadir dalam tempoh ini.');
+  if (index.absences.get(teacherId)?.some(a => index.absenceOverlaps(a,lesson))) reasons.push('Tidak hadir dalam tempoh ini.');
   if (index.lessons.get(teacherId)?.some(l => overlaps(l.start, l.end, lesson.start, lesson.end))) reasons.push('Bertindih dengan kelas asal.');
   if (index.assignments.get(teacherId)?.some(a => {
     if (a.status !== 'AKTIF' || a.teacherId !== teacherId || a.id === excluded) return false;
@@ -60,14 +77,14 @@ export function dayView(c: Context, index=availability(c)): DayView {
   const active = c.assignments.filter(a => a.status === 'AKTIF');
   const tasks = c.lessons.filter(l => l.day === weekday(c.date) && absences.some(a => a.teacherId === l.teacherId && overlaps(a.start, a.end, l.start, l.end))).map(l => {
     const assignment = active.find(a => a.lessonId === l.id) ?? null;
-    const warnings = assignment ? candidateReasons(c, l, assignment.teacherId, assignment.id,index) : [];
+    const warnings = assignment ? candidateReasons(c, l, assignment.teacherId, assignment.id,index,!!assignment.pkOverride) : [];
     if (assignment && assignment.originalId !== l.teacherId) warnings.push('Guru asal tidak sepadan dengan jadual.');
     return { ...l, original: c.teachers.find(t => t.id === l.teacherId)?.name ?? l.teacherId, assignment, warnings,
       status: warnings.length ? 'SEMAK' as const : assignment ? 'DITETAPKAN' as const : 'BELUM DITETAPKAN' as const };
   }).sort((a, b) => a.start - b.start || a.original.localeCompare(b.original));
   const orphaned = active.filter(a => !tasks.some(t => t.id === a.lessonId));
-  return { date: c.date, schoolName: c.schoolName, revision: revision(c), schedule: c.schedule, latestSchedule: c.latestSchedule, teachers: c.teachers,
-    absences, tasks, orphaned, workloads: c.teachers.map(t => ({ id: t.id, teaching: c.lessons.filter(l => l.teacherId === t.id && l.day === weekday(c.date)).length, relief: active.filter(a => a.teacherId === t.id).length })), stats: { absent: absences.length, total: tasks.length, assigned: tasks.filter(t => t.status === 'DITETAPKAN').length,
+  return { sessionId:c.sessionId, date: c.date, schoolName: c.schoolName, revision: revision(c), schedule: c.schedule, latestSchedule: c.latestSchedule, teachers: c.teachers,
+    absences, tasks, orphaned, workloads:c.teachers.map(t=>({id:t.id,role:t.role||'BIASA',teaching:index.lessons.get(t.id)?.length||0,relief:index.assignments.get(t.id)?.length||0,week:c.history?.find(h=>h.id===t.id)?.week||0,month:c.history?.find(h=>h.id===t.id)?.month||0,blocked:policyReason(c,t.id,false,index)})), stats: { absent: absences.length, total: tasks.length, assigned: tasks.filter(t => t.status === 'DITETAPKAN').length,
       pending: tasks.filter(t => !t.assignment).length, warnings: tasks.filter(t => t.status === 'SEMAK').length + orphaned.length, activeAssignments: active.length } };
 }
 export function prepareAbsences(c: Context, entries: AbsenceInput[], email: string): Absence[] {
@@ -80,14 +97,17 @@ export function prepareAbsences(c: Context, entries: AbsenceInput[], email: stri
     seen.add(teacher.id);
     const start = minutes(entry.start), end = minutes(entry.end);
     assert(start < end, `${teacher.name} — masa tamat mesti selepas masa mula.`);
-    assert(!c.assignments.some(a => {
-      const l = c.lessons.find(l => l.id === a.lessonId);
-      return a.status === 'AKTIF' && a.teacherId === teacher.id && (!l || overlaps(start, end, l.start, l.end));
+    const teachingToday=c.lessons.filter(l=>l.day===weekday(c.date));
+    const scopedStart=Math.max(start,Math.min(...teachingToday.map(l=>l.start))),scopedEnd=Math.min(end,Math.max(...teachingToday.map(l=>l.end)));
+    assert(!(c.allAssignments||c.assignments).some(a => {
+      const l = (c.allLessons||c.lessons).find(l => l.id === a.lessonId);
+      const sameSession=(a.sessionId||'pagi')===(c.sessionId||'pagi');
+      return a.status === 'AKTIF' && a.teacherId === teacher.id && (!l || overlaps(sameSession?start:scopedStart,sameSession?end:scopedEnd,l.start,l.end));
     }), `${teacher.name} sudah menjadi guru ganti. Tukar atau batalkan relief yang terlibat dahulu.`, 409);
     return { id: crypto.randomUUID(), date: c.date, teacherId: teacher.id, teacherName: teacher.name, start, end, reason: text(entry.reason), status: 'AKTIF', createdBy: email };
   });
 }
-export function prepareAssignments(c: Context, entries: Choice[], email: string, replace = false): Assignment[] {
+export function prepareAssignments(c: Context, entries: Choice[], email: string, replace = false,allowPK=false): Assignment[] {
   assert(c.schedule, 'Jadual belum diimport.');
   assert(Array.isArray(entries) && entries.length > 0 && entries.length <= c.lessons.length, 'Pilih sekurang-kurangnya satu penetapan.');
   const tasks = dayView(c).tasks;
@@ -97,6 +117,7 @@ export function prepareAssignments(c: Context, entries: Choice[], email: string,
     assert(entries.length === 1, 'Tukar penetapan satu waktu pada satu masa.');
     simulated.assignments = simulated.assignments.filter(a => a.lessonId !== entries[0].lessonId);
   }
+  if(c.allAssignments)simulated.allAssignments=[...c.allAssignments.filter(a=>!replace||a.lessonId!==entries[0].lessonId)];
   const index=availability(simulated);
   return entries.map(entry => {
     const task = tasks.find(t => t.id === entry.lessonId);
@@ -105,9 +126,11 @@ export function prepareAssignments(c: Context, entries: Choice[], email: string,
     assert(replace || !task.assignment, 'Waktu ini telah ditetapkan oleh pengguna lain. Muat semula.', 409);
     const teacher = c.teachers.find(t => t.id === entry.teacherId);
     assert(teacher, 'Guru ganti tidak aktif.');
-    const reasons = candidateReasons(simulated, task, teacher.id,'',index);
+    const override=entry.pkOverride?text(entry.pkOverride,300):'';
+    assert(!override||(allowPK&&teacher.role==='PK'&&override.length>=10),'Pengecualian PK memerlukan pentadbir dan sebab sekurang-kurangnya 10 aksara.',403);
+    const reasons = candidateReasons(simulated, task, teacher.id,'',index,!!override);
     assert(!reasons.length, `${teacher.name} (${clock(task.start)}–${clock(task.end)}) — ${reasons.join(' ')}`, 409);
-    const result: Assignment = { id: crypto.randomUUID(), date: c.date, scheduleId: c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
+    const result: Assignment = { sessionId:c.sessionId,pkOverride:override,id: crypto.randomUUID(), date: c.date, scheduleId: c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
       teacherId: teacher.id, teacherName: teacher.name, note: text(entry.note, 500), status: 'AKTIF', createdBy: email };
     simulated.assignments.push(result);
     index.reserve(result);
@@ -124,7 +147,7 @@ export function suggest(c: Context): Proposal {
     const count = (id: string) => index.assignments.get(id)?.length??0;
     const teaching = (id: string) => index.lessons.get(id)?.length??0;
     const available = c.teachers.filter(t => !candidateReasons(c, task, t.id,'',index).length)
-      .sort((a, b) => count(a.id) - count(b.id) || teaching(a.id) - teaching(b.id) || a.name.localeCompare(b.name));
+      .sort((a, b) => count(a.id) - count(b.id) || (c.history?.find(h=>h.id===a.id)?.week||0)-(c.history?.find(h=>h.id===b.id)?.week||0) || teaching(a.id) - teaching(b.id) || a.name.localeCompare(b.name));
     const teacher = available[0];
     choices.push({ lessonId: task.id, teacherId: teacher?.id ?? '', note: '' });
     if (!teacher) unavailable.push(task.id);
@@ -166,7 +189,7 @@ export function prepareImport(request: ImportRequest, registry: Teacher[], seed:
     assert(!row.hari || String(row.hari) === days[day], `Label hari tidak sepadan pada baris ${index + 1}.`);
     const start = minutes(row.masa_mula), end = minutes(row.masa_tamat);
     assert(start < end, 'Masa tamat mesti selepas masa mula.');
-    const id = `${teacherId}-H${day}-W${period}`;
+    const id = `${teacherId}-H${day}-W${period}${(request as ImportRequest & {sessionId?:string}).sessionId==='petang'?'-SPETANG':''}`;
     assert(!slots.has(id), `Waktu guru berganda pada baris ${index + 1}.`); slots.add(id);
     const time = `${start}-${end}`;
     assert(!times.has(period) || times.get(period) === time, `Masa bagi waktu ${period} tidak seragam.`); times.set(period, time);

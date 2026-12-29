@@ -1,19 +1,25 @@
 export type Status = 'AKTIF' | 'BATAL';
-export interface Teacher { id: string; name: string; active?: boolean }
+export type SessionId='pagi'|'petang';
+export type TeacherRole='BIASA'|'GKMP'|'KAUNSELOR'|'PK';
+export interface Teacher { id: string; name: string; active?: boolean; role?:TeacherRole; roleConfirmed?:boolean }
 export interface Schedule { id: string; label: string; effectiveOn: string; importedAt?: string }
 export interface Lesson {
+  sessionId?:SessionId;
   id: string; teacherId: string; day: number; period: number; start: number; end: number;
   subject: string; classLabel: string; room: string; blockId: string; page: string;
 }
 export interface Absence {
+  sessionId?:SessionId;
   id: string; date: string; teacherId: string; teacherName: string; start: number; end: number;
   reason: string; status: Status; createdBy: string;
 }
 export interface Assignment {
+  sessionId?:SessionId; pkOverride?:string;
   id: string; date: string; scheduleId: string; lessonId: string; originalId: string; original: string;
   teacherId: string; teacherName: string; note: string; status: Status; createdBy: string;
 }
 export interface Context {
+  sessionId?:SessionId; policyEffectiveOn?:string; allLessons?:Lesson[]; allAssignments?:Assignment[]; allAbsences?:Absence[]; history?:{id:string;week:number;month:number}[];
   date: string; schoolName: string; schoolRevision: number; dayRevision: number;
   schedule: Schedule | null; latestSchedule: Schedule | null;
   teachers: Teacher[]; lessons: Lesson[]; absences: Absence[]; assignments: Assignment[];
@@ -23,13 +29,14 @@ export interface Task extends Lesson {
   status: 'DITETAPKAN' | 'BELUM DITETAPKAN' | 'SEMAK';
 }
 export interface DayView {
+  sessionId?:SessionId;
   date: string; schoolName: string; revision: string; schedule: Schedule | null; latestSchedule: Schedule | null;
   teachers: Teacher[]; absences: Absence[]; tasks: Task[]; orphaned: Assignment[];
-  workloads: { id: string; teaching: number; relief: number }[];
+  workloads: { id: string; teaching: number; relief: number; week?:number; month?:number; role?:TeacherRole; blocked?:string }[];
   stats: { absent: number; total: number; assigned: number; pending: number; warnings: number; activeAssignments: number };
 }
 export interface AbsenceInput { teacherId: string; start: string; end: string; reason: string }
-export interface Choice { lessonId: string; teacherId: string; note: string }
+export interface Choice { lessonId: string; teacherId: string; note: string; pkOverride?:string }
 export interface Proposal { date: string; revision: string; scheduleId: string; choices: Choice[]; unavailable: string[] }
 export interface Identity { email: string; role: 'admin' | 'coordinator'; local: boolean }
 export interface ImportData { teachers: { sourceId: string; name: string }[]; rows: Record<string, unknown>[] }

@@ -3,14 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, FileSpreadsheet, FileUp, ShieldCheck } from 'lucide-react';
 import type { ImportData, ImportRequest, Teacher } from '../../shared/model';
 import { nameKey, today } from '../../shared/domain';
-import { api } from '../api';
+import { api,currentSession } from '../api';
 import { parseTimetable } from '../import-file';
 
 interface Info { teachers:Teacher[]; schedules:{id:string;label:string;effectiveOn:string;importedAt:string;createdBy:string}[];today:string }
 interface Preview {token:string;teachers:number;lessons:number;newTeachers:number;matched:number;inactive:Teacher[];cancelled:{id:string;date:string;reason:string}[];retained:number}
 export function ImportPage({onBusy,onComplete}:{onBusy:(value:boolean)=>void;onComplete:(date:string)=>void}) {
   const client=useQueryClient();
-  const info=useQuery({queryKey:['import-info'],queryFn:()=>api<Info>('import')});
+  const info=useQuery({queryKey:['import-info',currentSession()],queryFn:()=>api<Info>('import')});
   const [data,setData]=useState<ImportData|null>(null),[mapping,setMapping]=useState<Record<string,string>>({});
   const [label,setLabel]=useState(''),[effectiveOn,setEffectiveOn]=useState(today()),[fileName,setFileName]=useState('');
   const [preview,setPreview]=useState<Preview|null>(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState('');
@@ -28,7 +28,7 @@ export function ImportPage({onBusy,onComplete}:{onBusy:(value:boolean)=>void;onC
       const parsed=await parseTimetable(file);
       if(generation!==fileGeneration.current)return;
       const map:Record<string,string>={};
-      for(const t of parsed.teachers){const matches=info.data?.teachers.filter(r=>nameKey(r.name)===nameKey(t.name))||[];map[t.sourceId]=matches.length===1?matches[0].id:!info.data?.teachers.length?'NEW':'';}
+      for(const t of parsed.teachers){const matches=info.data?.teachers.filter(r=>nameKey(r.name)===nameKey(t.name))||[];map[t.sourceId]=matches.length===1?matches[0].id:!info.data?.schedules.length?'NEW':'';}
       setMapping(map);setData(parsed);setLabel(file.name.replace(/\.[^.]+$/,''));
     }catch(e){if(generation===fileGeneration.current)setError((e as Error).message);}finally{if(generation===fileGeneration.current)setBusy('');}
   }
@@ -43,11 +43,11 @@ export function ImportPage({onBusy,onComplete}:{onBusy:(value:boolean)=>void;onC
       const result=await api<{teachers:number;lessons:number;replay?:boolean}>('import/commit',{payload:payload(),token:preview.token});
       setSuccess(result.replay?'Import ini sudah disimpan.':`Import berjaya · ${result.teachers} guru dan ${result.lessons} waktu.`);
       setPreview(null);setConfirmed(false);setData(null);
-      await client.invalidateQueries({queryKey:['import-info']});await client.invalidateQueries({queryKey:['day']});
+      await client.invalidateQueries({queryKey:['import-info',currentSession()]});await client.invalidateQueries({queryKey:['day']});
     }catch(e){setError((e as Error).message);}finally{setBusy('');}
   }
   return <div className="import-layout screen-only">
-    <section className="panel"><div className="panel-heading"><div><h2>Jadual sekolah</h2><p className="subtle">Import penuh daripada JadualPDF. Padankan identiti guru sebelum menggantikan edisi semasa.</p></div><FileSpreadsheet size={25}/></div>
+    <section className="panel"><div className="panel-heading"><div><h2>Jadual sesi {currentSession()}</h2><p className="subtle">Import penuh daripada JadualPDF. Padankan identiti guru sebelum menggantikan edisi semasa.</p></div><FileSpreadsheet size={25}/></div>
       {info.error&&<div className="error-banner" role="alert">{info.error.message}</div>}
       {error&&<div className="error-banner" role="alert">{error}</div>}
       {success&&<div className="success-banner" role="status">{success}<button onClick={()=>onComplete(effectiveOn)} className="text-button">Buka relief terkini</button></div>}
@@ -59,7 +59,7 @@ export function ImportPage({onBusy,onComplete}:{onBusy:(value:boolean)=>void;onC
       {preview&&<div className="import-preview"><h3>Pratonton perubahan</h3><div className="import-summary"><strong>{preview.teachers} guru</strong><strong>{preview.lessons} waktu</strong><span>{preview.matched} dipadankan · {preview.newTeachers} baharu</span></div><p>{preview.retained} relief dikekalkan · {preview.cancelled.length} relief akan dibatalkan · {preview.inactive.length} guru menjadi tidak aktif.</p>
         {preview.inactive.length>0&&<details><summary>Guru yang tidak lagi dalam jadual baharu</summary><ul>{preview.inactive.map(t=><li key={t.id}>{t.name}</li>)}</ul></details>}
         {preview.cancelled.length>0&&<details><summary>Relief yang perlu ditetapkan semula</summary><ul>{preview.cancelled.map(a=><li key={a.id}>{a.date} · {a.reason}</li>)}</ul></details>}
-        <label className="check-row confirm-row"><input type="checkbox" checked={confirmed} disabled={!!busy} onChange={e=>setConfirmed(e.target.checked)}/>Saya sudah menyemak padanan dan bersetuju menggantikan jadual penuh serta pembatalan yang disenaraikan.</label>
+        <label className="check-row confirm-row"><input type="checkbox" checked={confirmed} disabled={!!busy} onChange={e=>setConfirmed(e.target.checked)}/>Saya sudah menyemak padanan dan bersetuju menggantikan jadual penuh sesi {currentSession()} serta pembatalan yang disenaraikan.</label>
         <button className="primary" disabled={!confirmed||!!busy} onClick={()=>void commit()}><CheckCheck size={17}/>{busy==='commit'?'Menyimpan…':'Sahkan import jadual'}</button>
       </div>}
     </section>

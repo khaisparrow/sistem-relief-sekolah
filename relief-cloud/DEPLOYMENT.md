@@ -16,3 +16,5 @@ Semakan: TypeScript, build, ujian PostgreSQL / akses, aliran pelayar dua akaun s
 Penerbitan awal dibuat menggunakan Wrangler pada komputer yang sudah disambungkan. Deployment automatik daripada GitHub memerlukan konfigurasi secrets CI dalam README. Penyedia e-mel bersama Neon masih digunakan untuk percubaan; sediakan SMTP sekolah sebelum penggunaan penuh.
 
 Migrasi `002_coordinator_access.sql` menambah jadual keahlian AJK dan penanda pemindahan awal. Migrasi telah diuji pada branch Neon `dev-ajk-access` sebelum dipasang pada production. Branch pembangunan ini dikekalkan berasingan untuk semakan seterusnya. Lencana sekolah menggunakan imej asal yang dibekalkan pemilik projek.
+
+Versi 2.1 menambah pemisahan sesi pagi/petang, profil jawatan bertarikh, limiter pengajaran asal 7/5/3, pengecualian PK oleh pentadbir dan tracker agihan. Migrasi `003` serta `004` diuji pada branch `dev-sessions-limiter` sebelum production. Jadual sedia ada kekal sesi pagi; pentadbir perlu menetapkan jawatan sebenar melalui Profil guru dan mengimport jadual petang sendiri. Panduan 2.1 dalam README menerangkan jadual ketidakhadiran baharu dan fasa seterusnya.

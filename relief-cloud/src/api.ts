@@ -1,6 +1,7 @@
 import type { DayView, Identity } from '../shared/model';
 import { sessionToken } from './auth';
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
+export function currentSession():'pagi'|'petang' {return sessionStorage.getItem('relief-session')==='petang'?'petang':'pagi';}
 export function localUser() { return sessionStorage.getItem('relief-local-user') || 'admin@example.test'; }
 export async function api<T>(path: string, data?: unknown): Promise<T> {
   const headers: Record<string,string> = { 'Content-Type': 'application/json' };
@@ -8,6 +9,7 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
   else {const token=await sessionToken();if(token)headers.Authorization='Bearer '+token;}
   // The same key is reused for the one automatic network retry.
   const payload = data === undefined ? undefined : JSON.stringify({ ...(data as object), key: crypto.randomUUID() });
+  path+=(path.includes('?')?'&':'?')+'session='+currentSession();
   let response: Response;
   try { response = await fetch('/api/' + path, { method: payload ? 'POST' : 'GET', headers, body: payload }); }
   catch {

@@ -32,21 +32,27 @@ export function neonDatabase(connectionString: string): Database {
   return { read: fn => connect(fn, false), transaction: fn => connect(fn, true) };
 }
 
-// One SQL statement provides a consistent view, including the timetable effective on this date.
-export async function context(client: SqlClient, date: string): Promise<Context> {
-  const result = await client.query<{ value: Context }>(`
-    WITH chosen AS (SELECT * FROM schedules WHERE effective_on <= $1::date ORDER BY effective_on DESC,imported_at DESC,id DESC LIMIT 1),
-    latest AS (SELECT * FROM schedules ORDER BY effective_on DESC,imported_at DESC,id DESC LIMIT 1)
-    SELECT jsonb_build_object(
-      'date',$1::text,'schoolName',s.name,'schoolRevision',s.revision,
-      'dayRevision',COALESCE((SELECT revision FROM daily_revisions WHERE date=$1::date),0),
-      'schedule',(SELECT jsonb_build_object('id',id,'label',label,'effectiveOn',effective_on::text,'importedAt',imported_at) FROM chosen),
-      'latestSchedule',(SELECT jsonb_build_object('id',id,'label',label,'effectiveOn',effective_on::text,'importedAt',imported_at) FROM latest),
-      'teachers',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',teacher_id,'name',display_name) ORDER BY display_name) FROM schedule_teachers WHERE schedule_id=(SELECT id FROM chosen)),'[]'::jsonb),
-      'lessons',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'teacherId',teacher_id,'day',day,'period',period,'start',start_min,'end',end_min,'subject',subject,'classLabel',class_label,'room',room,'blockId',block_id,'page',page)) FROM lessons WHERE schedule_id=(SELECT id FROM chosen)),'[]'::jsonb),
-      'absences',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'date',date::text,'teacherId',teacher_id,'teacherName',teacher_name,'start',start_min,'end',end_min,'reason',reason,'status',status,'createdBy',created_by) ORDER BY teacher_name) FROM absences WHERE date=$1::date),'[]'::jsonb),
-      'assignments',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'date',date::text,'scheduleId',schedule_id,'lessonId',lesson_id,'originalId',original_id,'original',original_name,'teacherId',teacher_id,'teacherName',teacher_name,'note',note,'status',status,'createdBy',created_by)) FROM assignments WHERE date=$1::date),'[]'::jsonb)
-    ) AS value FROM school s WHERE s.id=1`, [date]);
-  if (!result.rows[0]) throw new Error('Jalankan migrasi pangkalan data dahulu.');
-  return result.rows[0].value;
+// A single snapshot includes both sessions for collision checks; the view remains scoped.
+export async function context(client: SqlClient,date:string,sessionId='pagi'):Promise<Context>{
+ const result=await client.query<{value:Context}>(`
+ WITH effective AS (SELECT DISTINCT ON(session_id) * FROM schedules WHERE effective_on<=$1::date ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC),
+ chosen AS (SELECT * FROM effective WHERE session_id=$2),
+ latest AS (SELECT * FROM schedules WHERE session_id=$2 ORDER BY effective_on DESC,imported_at DESC,id DESC LIMIT 1),
+ staff AS (SELECT st.teacher_id AS id,st.display_name AS name,COALESCE(r.role,'BIASA') AS role,(r.role IS NOT NULL) AS confirmed FROM schedule_teachers st LEFT JOIN LATERAL (SELECT role FROM teacher_role_history WHERE teacher_id=st.teacher_id AND effective_on<=$1::date ORDER BY effective_on DESC LIMIT 1) r ON true WHERE st.schedule_id=(SELECT id FROM chosen)),
+ all_lessons AS (SELECT l.*,e.session_id FROM lessons l JOIN effective e ON e.id=l.schedule_id WHERE l.day=extract(isodow FROM $1::date)::int),
+ lesson_json AS (SELECT session_id,jsonb_build_object('id',id,'sessionId',session_id,'teacherId',teacher_id,'day',day,'period',period,'start',start_min,'end',end_min,'subject',subject,'classLabel',class_label,'room',room,'blockId',block_id,'page',page) AS item FROM all_lessons),
+ absence_json AS (SELECT session_id,jsonb_build_object('id',id,'sessionId',session_id,'date',date::text,'teacherId',teacher_id,'teacherName',teacher_name,'start',start_min,'end',end_min,'reason',reason,'status',status,'createdBy',created_by) AS item FROM session_absences WHERE date=$1::date),
+ assignment_json AS (SELECT session_id,jsonb_build_object('id',id,'sessionId',session_id,'pkOverride',pk_override,'date',date::text,'scheduleId',schedule_id,'lessonId',lesson_id,'originalId',original_id,'original',original_name,'teacherId',teacher_id,'teacherName',teacher_name,'note',note,'status',status,'createdBy',created_by) AS item FROM assignments WHERE date=$1::date),
+ history AS (SELECT teacher_id,count(*) FILTER(WHERE date>=date_trunc('week',$1::date)::date AND date<date_trunc('week',$1::date)::date+7)::int AS week,count(*) FILTER(WHERE date>=date_trunc('month',$1::date)::date AND date<(date_trunc('month',$1::date)+interval '1 month')::date)::int AS month FROM assignments WHERE status='AKTIF' AND date>=LEAST(date_trunc('week',$1::date),date_trunc('month',$1::date))::date AND date<GREATEST(date_trunc('week',$1::date)+interval '7 days',date_trunc('month',$1::date)+interval '1 month')::date GROUP BY teacher_id)
+ SELECT jsonb_build_object('date',$1::text,'sessionId',$2::text,'schoolName',s.name,'schoolRevision',s.revision,
+ 'policyEffectiveOn',(SELECT effective_on::text FROM school_relief_policy WHERE id=1),
+ 'dayRevision',COALESCE((SELECT revision FROM daily_revisions WHERE date=$1::date),0),
+ 'schedule',(SELECT jsonb_build_object('id',id,'label',label,'effectiveOn',effective_on::text,'importedAt',imported_at) FROM chosen),
+ 'latestSchedule',(SELECT jsonb_build_object('id',id,'label',label,'effectiveOn',effective_on::text,'importedAt',imported_at) FROM latest),
+ 'teachers',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'role',role,'roleConfirmed',confirmed) ORDER BY name) FROM staff),'[]'::jsonb),
+ 'allLessons',COALESCE((SELECT jsonb_agg(item) FROM lesson_json),'[]'::jsonb),
+ 'allAbsences',COALESCE((SELECT jsonb_agg(item) FROM absence_json),'[]'::jsonb),
+ 'allAssignments',COALESCE((SELECT jsonb_agg(item) FROM assignment_json),'[]'::jsonb),
+ 'history',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',teacher_id,'week',week,'month',month)) FROM history),'[]'::jsonb)) AS value FROM school s WHERE s.id=1`,[date,sessionId]);
+ if(!result.rows[0])throw new Error('Jalankan migrasi pangkalan data dahulu.');const c=result.rows[0].value;c.lessons=c.allLessons!.filter(l=>l.sessionId===sessionId);c.absences=c.allAbsences!.filter(a=>a.sessionId===sessionId);c.assignments=c.allAssignments!.filter(a=>a.sessionId===sessionId);return c;
 }
