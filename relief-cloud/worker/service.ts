@@ -1,4 +1,4 @@
-import { AppError, assert, availability, candidateReasons, dateValue, dayView, prepareAbsences, prepareAssignments, prepareImport, revision, sameSchedule, suggest, text, today } from '../shared/domain';
+import { AppError, assert, availability, candidateReasons, dateValue, dayView, partnerFor, prepareAbsences, prepareAssignments, prepareImport, revision, sameSchedule, suggest, text, today } from '../shared/domain';
 import type { AbsenceInput, Choice, Context, Identity, ImportRequest, PreparedImport, Teacher } from '../shared/model';
 import { context, type Database, type SqlClient } from './db';
 
@@ -24,8 +24,8 @@ export class ReliefService {
       const c = await this.load(tx, dateValue(date)), task = dayView(c).tasks.find(t => t.id === lessonId);
       assert(task, 'Waktu tidak ditemui.', 404);
       const index=availability(c);
-      return { revision: revision(c), candidates: c.teachers.map(t => ({ ...t, reasons: candidateReasons(c, task, t.id, task.assignment?.id,index,allowPK), count: index.assignments.get(t.id)?.length??0,teaching:index.lessons.get(t.id)?.length??0 }))
-        .sort((a, b) => a.reasons.length - b.reasons.length || a.count - b.count || a.name.localeCompare(b.name)) };
+      return { revision: revision(c), candidates: c.teachers.map(t => ({ ...t, partner:!!partnerFor(c,task,t.id), reasons: candidateReasons(c, task, t.id, task.assignment?.id,index,allowPK), count: index.assignments.get(t.id)?.length??0,teaching:index.lessons.get(t.id)?.length??0 }))
+        .sort((a, b) => a.reasons.length - b.reasons.length || Number(b.partner)-Number(a.partner)|| a.count - b.count || a.name.localeCompare(b.name)) };
     });
   }
   async mutate(operation: string, raw: Mutation, identity: Identity):Promise<{day:ReturnType<typeof dayView>;affected?:number;replay?:boolean;batchId?:string;createdAssignmentIds?:string[]}> {
@@ -56,9 +56,9 @@ export class ReliefService {
         if (replace) assert(raw.revision === revision(c), 'Data berubah. Semak penetapan semula.', 409);
         const rows = prepareAssignments(c, raw.entries as Choice[], identity.email, replace,identity.role==='admin');
         if (replace) await tx.query(`UPDATE assignments SET status='BATAL',updated_by=$3,updated_at=now() WHERE date=$1::date AND lesson_id=$2 AND status='AKTIF'`, [date, rows[0].lessonId, identity.email]);
-        await tx.query(`INSERT INTO assignments(id,date,schedule_id,lesson_id,original_id,original_name,teacher_id,teacher_name,note,created_by,updated_by,session_id,pk_override,batch_id)
-          SELECT id,$2::date,"scheduleId","lessonId","originalId",original,"teacherId","teacherName",note,$3,$3,$4,COALESCE("pkOverride",''),$5 FROM jsonb_to_recordset($1::jsonb)
-          AS x(id text,"scheduleId" text,"lessonId" text,"originalId" text,original text,"teacherId" text,"teacherName" text,note text,"pkOverride" text)`, [JSON.stringify(rows), date, identity.email,this.sessionId,key]);
+        await tx.query(`INSERT INTO assignments(id,date,schedule_id,lesson_id,original_id,original_name,teacher_id,teacher_name,note,created_by,updated_by,session_id,pk_override,batch_id,covered_lesson_ids)
+          SELECT id,$2::date,"scheduleId","lessonId","originalId",original,"teacherId","teacherName",note,$3,$3,$4,COALESCE("pkOverride",''),$5,"coveredLessonIds" FROM jsonb_to_recordset($1::jsonb)
+          AS x(id text,"scheduleId" text,"lessonId" text,"originalId" text,original text,"teacherId" text,"teacherName" text,note text,"pkOverride" text,"coveredLessonIds" text[])`, [JSON.stringify(rows), date, identity.email,this.sessionId,key]);
         affected = rows.length;createdAssignmentIds=rows.map(r=>r.id);
       } else if (operation === 'reset') {
         assert(raw.confirmed && raw.revision === revision(c), 'Data berubah atau reset belum disahkan. Muat semula.', 409);

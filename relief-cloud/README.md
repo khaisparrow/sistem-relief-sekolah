@@ -1,4 +1,4 @@
-# Relief Sekolah — versi Cloud 2.2
+# Relief Sekolah — versi Cloud 2.3
 
 Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan **Neon PostgreSQL**. Kod disimpan di GitHub. Versi Google Apps Script / Google Sheets dalam projek asal terus boleh digunakan secara berasingan.
 
@@ -158,7 +158,7 @@ Jalankan semua migrasi mengikut urutan: `001`, `002`, `003`, `004`. Migrasi mena
 
 Kedua-dua sesi menggunakan aplikasi dan database yang sama. AJK sedia ada boleh memilih kedua-dua sesi; sekatan akses AJK mengikut sesi belum diperkenalkan dalam keluaran ini. Tarikh / sesi serta draf berasingan bagi setiap tab pelayar. Penetapan boleh memerlukan muat semula jika pengguna lain mengubah data harian semasa reset.
 
-Fasa seterusnya: padanan partner mengajar, portal semakan guru serta bank bahan MMI. Ketua kelas murid tidak dimasukkan sebagai guru ganti.
+Ketiga-tiga fasa susulan kini tersedia dalam versi 2.3: padanan partner mengajar, portal semakan guru dan bank bahan MMI. Ketua kelas murid tidak dimasukkan sebagai guru ganti.
 
 ## Naik taraf 2.2 — kecemasan, cetakan perubahan dan Guru Tambahan
 
@@ -198,3 +198,47 @@ Guru Tambahan bukan akaun AJK. Akses log masuk masih diurus dalam **Pengurusan A
 Apabila jadual rasmi guru ini diperoleh, import dengan padanan identiti yang sama. Nama yang sepadan dipadankan; semak pratonton jika ejaan berbeza. Dalam sesi yang sudah mempunyai jadual rasmi guru tersebut, jadual rasmi digunakan menggantikan tetapan waktu Guru Tambahan. Jangan pilih Guru baharu untuk orang sama. Import seterusnya mengekalkan Guru Tambahan yang masih berkuat kuasa walaupun nama mereka tiada dalam PDF.
 
 Pembangun: jalankan `005_emergency_extra_print.sql` selepas migrasi `001`–`004` **sebelum** menerbitkan kod 2.2. Ia menambah sejarah Guru Tambahan, ID kumpulan simpanan dan hasil resit idempotensi. Penetapan lama tidak mempunyai ID kumpulan; gunakan kotak pilihan atau cetakan penuh untuk rekod tersebut. Versi GAS / Google Sheets tidak terlibat dalam naik taraf ini.
+
+## Naik taraf 2.3 — tiga fasa susulan siap
+
+### 1. Partner mengajar
+
+Pentadbir pilih sesi Pagi / Petang, kemudian buka **Partner mengajar**. Pilih dua guru, subjek, kelas serta tarikh mula. Kelas boleh dikosongkan jika padanan berkenaan terpakai kepada semua kelas subjek itu. Gunakan label subjek dan kelas yang sama seperti jadual import; huruf besar/kecil dan jarak berlebihan dinormalkan. Simpan padanan untuk setiap subjek / kelas berkaitan. Sistem tidak meneka partner berdasarkan nama atau kedudukan dalam PDF.
+
+- Partner yang hadir dan layak mendapat keutamaan sebelum agihan biasa. Nama serta label partner dipaparkan pada kelas dan calon manual.
+- Jika partner turut tidak hadir, bertindih kelas / relief lain, di luar waktu tersedia atau mencapai had 7/5/3, sistem mencari calon lain. PK kekal memerlukan pengecualian manual pentadbir.
+- Tandakan **Mengajar bersama kelas yang sama pada waktu yang sama** hanya apabila benar-benar berkongsi satu kelas. Pertindihan dengan pengajaran asal partner dibenarkan hanya jika sesi, subjek, kelas serta masa mula/tamat sama tepat. Tugas di kelas lain tetap menghalang penetapan.
+- Jika kedua-duanya tidak hadir dalam kelas bersama itu, sistem menggabungkannya menjadi satu waktu yang memerlukan satu pengganti. Kedua-dua nama guru asal ditunjukkan. Kelas atau kumpulan berasingan kekal memerlukan pengganti masing-masing.
+- Jika terdapat beberapa penetapan lama bagi kelas bersama yang sama, sistem mengekalkannya untuk semakan AJK; ia tidak memadam atau memilih salah satu secara senyap.
+
+Padanan adalah dua hala, mengikut sesi dan mempunyai sejarah tarikh. Gunakan **Ubah** untuk menetapkan tarikh tamat atau menyahaktifkan mulai tarikh perubahan. Satu guru tidak boleh mempunyai dua padanan bertindih bagi subjek, kelas dan tempoh yang sama. Menyimpan padanan tidak menukar penetapan relief lama. Jana cadangan baharu untuk waktu yang belum ditetapkan atau ubah pilihan manual jika perlu.
+
+### 2. Portal semakan guru
+
+Pentadbir buka **Pautan guru**, pilih tarikh luput dan tekan **Jana pautan** di baris guru berkenaan. Salin pautan yang dipaparkan dan berikan secara peribadi kepada guru itu. Pautan penuh hanya dipaparkan selepas dijana; jika hilang, gunakan **Jana semula**. Tindakan itu membatalkan pautan terdahulu. **Batalkan pautan** menutup akses tanpa mengubah rekod relief atau akaun AJK. Tempoh maksimum pautan baharu ialah setahun; lalai borang ialah 90 hari.
+
+Guru boleh membuka pautan melalui telefon tanpa OTP atau akaun AJK. Pilih tarikh serta sesi untuk melihat relief sendiri, waktu, kelas, guru asal, catatan relief dan aktiviti MMI. Gunakan **Cetak relief saya**, **Hari sebelumnya / seterusnya** atau **Muat semula relief**. Penetapan BATAL tidak dipaparkan. Apabila AJK menyimpan atau membatalkan penetapan, pautan yang sama membaca rekod terkini semasa semakan berikutnya; tiada keperluan menjana pautan baharu setiap kali jadual diimport.
+
+Portal hanya untuk membaca. Ia tidak menyediakan senarai semua guru, sebab ketidakhadiran, e-mel AJK, pilihan calon atau butang menukar penetapan. **Sesiapa yang memegang pautan boleh membaca relief guru itu**, jadi jangan siarkan pautan peribadi dalam kumpulan umum. Pautan ini ialah akses melalui pemilikan pautan, bukannya pengesahan identiti melalui e-mel.
+
+Pautan menggunakan token rawak 32 bait daripada `crypto.getRandomValues`; hanya hash token disimpan dalam database. Token dihantar melalui header Authorization, bukan parameter URL API. Fragmen pautan tidak dihantar sebagai laluan permintaan pelayan. Token tidak ditulis dalam audit atau resit, dan tidak disimpan dalam localStorage. Halaman menggunakan `no-referrer`; respons portal menggunakan `no-store`. Amalan penjanaan token rawak, penyimpanan serta perlindungan rujukan dirujuk daripada [OWASP URL tokens](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html#url-tokens).
+
+Semakan automatik portal **dimatikan secara lalai**. Ia dimuat semula pada pembukaan / fokus selepas data menjadi lama atau melalui butang. Guru boleh mengaktifkan semakan setiap 60 saat semasa tab aktif. Ini membantu mengurangkan semakan database yang berterusan; ia bukan jaminan tidak mencapai kuota Neon.
+
+Konfigurasi Wrangler menambah dua binding rate limit: `PORTAL_LIMITER` (30 semakan setiap token / 60 saat) dan `PORTAL_IP_LIMITER` (300 semakan setiap IP / 60 saat). Ini had kadar permintaan mengikut lokasi Cloudflare, bukannya had penggunaan bulanan atau had global tepat. Rujukan: [Cloudflare Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). Jika binding tiada pada deployment sebenar, portal menolak akses; mod setempat tidak memerlukan binding ini.
+
+### 3. Bank MMI dan aktiviti pada relief
+
+Menu **Bank MMI** menyediakan enam aktiviti permulaan: literasi, bajet kelas, semakan mesej digital, peta konsep, Bahasa Inggeris dan refleksi pembelajaran. Aktiviti boleh dijalankan menggunakan bahan sekolah sedia ada. Ia ialah bahan permulaan untuk disemak guru, bukan pengganti rancangan pengajaran atau pengawasan kelas.
+
+Pentadbir boleh menambah / menyunting tajuk, subjek, tingkatan 1–5, tempoh 5–120 minit, arahan serta pautan bahan HTTPS. Kosongkan subjek untuk aktiviti umum. Nyahaktifkan bahan bagi mengeluarkannya daripada pilihan baharu. Pautan luar perlu boleh dicapai oleh guru penerima; aplikasi tidak mengubah perkongsian Google Drive atau memuat naik fail bagi pihak pentadbir.
+
+AJK dan pentadbir boleh menekan **MMI** pada baris relief yang sudah disimpan, memilih aktiviti dan menekan **Simpan pilihan MMI**. Cadangan hanya memaparkan aktiviti yang muat dalam tempoh waktu dan tingkatan yang dapat dibaca daripada label kelas; subjek sepadan diutamakan, diikuti aktiviti umum. Jika tingkatan tidak dapat dikenal pasti daripada label, AJK perlu menyemaknya sendiri. Cadangan ini berdasarkan peraturan dan bank bahan, tanpa API AI berbayar.
+
+Pilihan MMI disimpan sebagai salinan untuk penetapan tersebut, muncul pada portal guru dan cetakan relief. Mengubah bank bahan kemudian tidak mengubah salinan pada relief lama. Menambah / membuang pilihan MMI tidak menukar guru ganti, status, masa kemas kini penetapan atau ID kumpulan cetakan. Jika penetapan dibatalkan dan diganti dengan rekod baharu, pilih aktiviti untuk rekod baharu itu. Ini memastikan bahan tidak dibawa ke penetapan lain tanpa semakan AJK.
+
+### Pembangun: pemasangan versi 2.3
+
+Jalankan semua migrasi `001` hingga `006` mengikut urutan sebelum deployment. `006_partners_portal_mmi.sql` menambah sejarah partner, rujukan kelas bersama, pautan portal, bank MMI dan salinan aktiviti. Enam bahan permulaan ditambah dengan ID tetap tanpa menggantikan bahan yang sudah ada. Migrasi tidak mendaftarkan partner sebenar atau menjana pautan guru secara automatik; pentadbir perlu melengkapkan kedua-duanya dalam aplikasi.
+
+Tiada secret baharu diperlukan. Kekalkan secret Neon / Auth sedia ada serta dua binding rate limit dalam `wrangler.jsonc`. Kod dan migrasi diuji pada branch `dev-partners-portal-mmi` sebelum production. Ujian meliputi keutamaan partner, pertindihan / limiter, dua partner tidak hadir, kecemasan kelas bersama, salinan MMI, skop portal, luput / pembatalan pautan dan pengekalan penetapan lama. Versi Google Apps Script serta pengekstrak PDF Python kekal berasingan.

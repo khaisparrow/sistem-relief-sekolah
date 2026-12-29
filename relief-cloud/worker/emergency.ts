@@ -14,7 +14,7 @@ export class EmergencyService{
   const relaxed={...c,absences:c.absences.filter(a=>a.id!==existing?.id),assignments:c.assignments.filter(a=>a.teacherId!==entry.teacherId),allAssignments:(c.allAssignments||c.assignments).filter(a=>a.teacherId!==entry.teacherId)};
   const absence=prepareAbsences(relaxed,[input],'preview')[0];absence.sessionId=c.sessionId||'pagi';
   const index=availability(c),affected=(c.allAssignments||c.assignments).filter(a=>a.status==='AKTIF'&&a.teacherId===entry.teacherId).filter(a=>{const l=index.byId.get(a.lessonId);return !l||index.absenceOverlaps(absence,l);}).map(a=>{const l=index.byId.get(a.lessonId);return {id:a.id,lessonId:a.lessonId,sessionId:a.sessionId||'pagi',teacherName:a.teacherName,classLabel:l?.classLabel||'Rujukan perlu disemak',subject:l?.subject||'',start:l?.start??0,end:l?.end??0};});
-  const newLessons=c.lessons.filter(l=>l.teacherId===entry.teacherId&&l.start<end&&start<l.end&&!c.assignments.some(a=>a.status==='AKTIF'&&a.lessonId===l.id));
+  const newLessons=dayView({...c,absences:[...c.absences.filter(a=>a.id!==existing?.id),absence]}).tasks.filter(t=>(t.teacherIds||[t.teacherId]).includes(entry.teacherId)&&!t.assignment);
   const token=await hash({revision:revision(c),session:this.sessionId,input,existing:existing?.id,affected,newLessons});
   const preview:EmergencyPreview={token,revision:revision(c),teacherName:absence.teacherName,existingAbsence:!!existing,start:clock(start),end:clock(end),newLessons,affected};
   return {preview,absence,existing};

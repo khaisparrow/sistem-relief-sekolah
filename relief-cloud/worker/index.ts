@@ -2,14 +2,17 @@ import { AppError, assert, dateValue,sessionValue } from '../shared/domain';
 import type { ImportRequest } from '../shared/model';
 import { authenticate, authProxy, type AuthEnv } from './auth';
 import { neonDatabase, type Database } from './db';
-import { ReliefService } from './service';
+import { ReliefService,hash } from './service';
 import { AccessService } from './access';
 import { EmergencyService } from './emergency';
 import { PrintingService } from './printing';
 import { ExtraTeacherService } from './extra-teachers';
+import { PartnerService } from './partners';
+import { MmiService } from './mmi';
+import { PortalService } from './portal';
 import { ProfileService } from './profiles';
 
-export interface Env extends AuthEnv { DATABASE_URL?: string; SCHOOL_NAME?: string; ASSETS?: { fetch(request: Request): Promise<Response> } }
+export interface Env extends AuthEnv { PORTAL_LIMITER?:{limit:(o:{key:string})=>Promise<{success:boolean}>};PORTAL_IP_LIMITER?:{limit:(o:{key:string})=>Promise<{success:boolean}>};DATABASE_URL?: string; SCHOOL_NAME?: string; ASSETS?: { fetch(request: Request): Promise<Response> } }
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
 async function body(request: Request): Promise<Record<string, unknown>> {
   assert(request.headers.get('Content-Type')?.includes('application/json'), 'Gunakan JSON.', 415);
@@ -29,6 +32,13 @@ export async function handle(request: Request, env: Env, database?: Database): P
     const access=db?new AccessService(db,env):null;
     const allowed=async(email:string)=>{assert(access,'Pangkalan data akses belum disambungkan.',503);return access.allowed(email);};
     if(url.pathname.startsWith('/auth/'))return await authProxy(request,env,allowed);
+    if(url.pathname==='/api/teacher/day'){
+      assert(request.method==='GET','Portal guru hanya untuk semakan.',405);assert(db,'Pangkalan data belum disambungkan.',503);
+      const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];assert(token,'Pautan guru tidak sah atau telah tamat.',401);
+      const dev=env.LOCAL_DEVELOPMENT==='true'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+      if(!dev){assert(env.PORTAL_LIMITER&&env.PORTAL_IP_LIMITER,'Portal belum tersedia. Hubungi pentadbir.',503);const ip=request.headers.get('CF-Connecting-IP')||'unknown';const ipCheck=await env.PORTAL_IP_LIMITER.limit({key:'portal-ip:'+ip});assert(ipCheck.success,'Terlalu banyak semakan. Cuba semula sebentar lagi.',429);const tokenCheck=await env.PORTAL_LIMITER.limit({key:await hash({portal:token})});assert(tokenCheck.success,'Terlalu banyak semakan. Cuba semula sebentar lagi.',429);}
+      return Response.json(await new PortalService(db,env.SCHOOL_NAME).day(token,dateValue(url.searchParams.get('date')),sessionValue(url.searchParams.get('session')||'pagi')),{headers:{...headers,'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}});
+    }
     const identity = await authenticate(request, env,allowed);
     if (url.pathname === '/api/me') return Response.json({ ...identity, today: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()) }, { headers });
     assert(db, 'Pangkalan data belum disambungkan.', 503);
@@ -43,6 +53,10 @@ export async function handle(request: Request, env: Env, database?: Database): P
         case '/api/import': assert(identity.role === 'admin', 'Akses pentadbir diperlukan.', 403); result = await service.importInfo(); break;
         case '/api/extra-teachers': result=await new ExtraTeacherService(db).list(identity);break;
         case '/api/profiles': result=await new ProfileService(db).list(dateValue(date),identity);break;
+        case '/api/partners': result=await new PartnerService(db,sessionValue(url.searchParams.get('session')||'pagi')).list();break;
+        case '/api/mmi':result=await new MmiService(db).list(identity);break;
+        case '/api/mmi/recommend':result=await new MmiService(db,sessionValue(url.searchParams.get('session')||'pagi')).recommendations(url.searchParams.get('assignmentId')||'',dateValue(date));break;
+        case '/api/portal-links':result=await new PortalService(db).list(identity);break;
         case '/api/access': result=await access!.list(identity);break;
         default: throw new AppError('Endpoint tidak ditemui.', 404);
       }
@@ -50,7 +64,11 @@ export async function handle(request: Request, env: Env, database?: Database): P
       const origin = request.headers.get('Origin');
       assert(!origin || origin === url.origin, 'Asal permintaan tidak dibenarkan.', 403);
       const data = await body(request);
-      if(url.pathname==='/api/emergency/preview')result=await new EmergencyService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).preview(data);
+      if(url.pathname==='/api/partners')result=await new PartnerService(db,sessionValue(url.searchParams.get('session')||'pagi')).save(data,identity);
+      else if(url.pathname==='/api/mmi')result=await new MmiService(db).save(data,identity);
+      else if(url.pathname==='/api/mmi/attach')result=await new MmiService(db,sessionValue(url.searchParams.get('session')||'pagi')).attach(data,identity);
+      else if(url.pathname==='/api/portal-links')result=await new PortalService(db).save(data,identity);
+      else if(url.pathname==='/api/emergency/preview')result=await new EmergencyService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).preview(data);
       else if(url.pathname==='/api/emergency/commit')result=await new EmergencyService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).commit(data,identity);
       else if(url.pathname==='/api/print')result=await new PrintingService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).report(dateValue(data.date),data as unknown as import('../shared/model').PrintRequest);
       else if(url.pathname==='/api/extra-teachers')result=await new ExtraTeacherService(db).save(data,identity);

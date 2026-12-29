@@ -58,6 +58,8 @@ export function availability(c:Context) {
   for(const a of (c.allAssignments||c.assignments))if(a.status==='AKTIF')reserve(a);
   return {roster,byId,lessons,absences,assignments,reserve,roles,absenceOverlaps};
 }
+export function partnerFor(c:Context,lesson:Lesson,teacherId:string){return (c.partners||[]).find(r=>(r.sessionId||'pagi')===(lesson.sessionId||c.sessionId||'pagi')&&nameKey(r.subject)===nameKey(lesson.subject)&&(!r.classLabel||nameKey(r.classLabel)===nameKey(lesson.classLabel))&&((r.teacherA===lesson.teacherId&&r.teacherB===teacherId)||(r.teacherB===lesson.teacherId&&r.teacherA===teacherId)));}
+export function sharedPartnerClass(c:Context,lesson:Lesson,other:Lesson,teacherId:string){return !!partnerFor(c,lesson,teacherId)?.coTeach&&(other.sessionId||c.sessionId||'pagi')===(lesson.sessionId||c.sessionId||'pagi')&&other.start===lesson.start&&other.end===lesson.end&&nameKey(other.classLabel)===nameKey(lesson.classLabel)&&nameKey(other.subject)===nameKey(lesson.subject);}
 export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, excluded = '', index=availability(c),allowPK=false,automatic=false): string[] {
   const reasons: string[] = [];
   if (!index.roster.has(teacherId)) return ['Guru tidak aktif dalam jadual ini.'];
@@ -66,7 +68,7 @@ export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, 
   const policy=policyReason(c,teacherId,allowPK,index);if(policy)reasons.push(policy);
   if (teacherId === lesson.teacherId) reasons.push('Guru asal bagi kelas ini.');
   if (index.absences.get(teacherId)?.some(a => index.absenceOverlaps(a,lesson))) reasons.push('Tidak hadir dalam tempoh ini.');
-  if (index.lessons.get(teacherId)?.some(l => overlaps(l.start, l.end, lesson.start, lesson.end))) reasons.push('Bertindih dengan kelas asal.');
+  if (index.lessons.get(teacherId)?.some(l => overlaps(l.start, l.end, lesson.start, lesson.end)&&!sharedPartnerClass(c,lesson,l,teacherId))) reasons.push('Bertindih dengan kelas asal.');
   if (index.assignments.get(teacherId)?.some(a => {
     if (a.status !== 'AKTIF' || a.teacherId !== teacherId || a.id === excluded) return false;
     const other = index.byId.get(a.lessonId);
@@ -77,13 +79,17 @@ export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, 
 export function dayView(c: Context, index=availability(c)): DayView {
   const absences = c.absences.filter(a => a.status === 'AKTIF');
   const active = c.assignments.filter(a => a.status === 'AKTIF');
-  const tasks = c.lessons.filter(l => l.day === weekday(c.date) && absences.some(a => a.teacherId === l.teacherId && overlaps(a.start, a.end, l.start, l.end))).map(l => {
-    const assignment = active.find(a => a.lessonId === l.id) ?? null;
-    const warnings = assignment ? candidateReasons(c, l, assignment.teacherId, assignment.id,index,!!assignment.pkOverride) : [];
-    if (assignment && assignment.originalId !== l.teacherId) warnings.push('Guru asal tidak sepadan dengan jadual.');
-    return { ...l, original: c.teachers.find(t => t.id === l.teacherId)?.name ?? l.teacherId, assignment, warnings,
-      status: warnings.length ? 'SEMAK' as const : assignment ? 'DITETAPKAN' as const : 'BELUM DITETAPKAN' as const };
-  }).sort((a, b) => a.start - b.start || a.original.localeCompare(b.original));
+  const raw=c.lessons.filter(l=>l.day===weekday(c.date)&&absences.some(a=>a.teacherId===l.teacherId&&overlaps(a.start,a.end,l.start,l.end)));
+  const groups:Lesson[][]=[];const seen=new Set<string>(),duplicates=new Set<string>();
+  for(const l of raw){if(seen.has(l.id))continue;const group=[l,...raw.filter(o=>o.id!==l.id&&sharedPartnerClass(c,l,o,o.teacherId))];const existing=active.filter(a=>group.some(x=>x.id===a.lessonId));if(existing.length>1){for(const x of group)duplicates.add(x.id);groups.push([l]);seen.add(l.id);continue;}for(const x of group)seen.add(x.id);groups.push(group);}
+  const tasks=groups.map(group=>{
+    const assignment=active.find(a=>group.some(l=>l.id===a.lessonId))??null,l=group.find(l=>l.id===assignment?.lessonId)||group.slice().sort((a,b)=>a.id.localeCompare(b.id))[0];
+    const original=group.map(l=>c.teachers.find(t=>t.id===l.teacherId)?.name??l.teacherId).join(' / ');
+    const warnings=assignment?candidateReasons(c,l,assignment.teacherId,assignment.id,index,!!assignment.pkOverride):[];
+    if(assignment&&assignment.originalId!==l.teacherId)warnings.push('Guru asal tidak sepadan dengan jadual.');if(duplicates.has(l.id))warnings.push('Terdapat lebih daripada satu penetapan untuk kelas bersama. Semak dengan AJK.');
+    const partnerNames=c.teachers.filter(t=>partnerFor(c,l,t.id)).map(t=>t.name);
+    return {...l,coveredLessonIds:group.map(x=>x.id),teacherIds:group.map(x=>x.teacherId),partnerNames,original,assignment,warnings,status:warnings.length?'SEMAK' as const:assignment?'DITETAPKAN' as const:'BELUM DITETAPKAN' as const};
+  }).sort((a,b)=>a.start-b.start||a.original.localeCompare(b.original));
   const orphaned = active.filter(a => !tasks.some(t => t.id === a.lessonId));
   return { sessionId:c.sessionId, date: c.date, schoolName: c.schoolName, revision: revision(c), schedule: c.schedule, latestSchedule: c.latestSchedule, teachers: c.teachers,
     absences, tasks, orphaned, workloads:c.teachers.map(t=>({id:t.id,role:t.role||'BIASA',teaching:index.lessons.get(t.id)?.length||0,relief:index.assignments.get(t.id)?.length||0,week:c.history?.find(h=>h.id===t.id)?.week||0,month:c.history?.find(h=>h.id===t.id)?.month||0,blocked:policyReason(c,t.id,false,index)})), stats: { absent: absences.length, total: tasks.length, assigned: tasks.filter(t => t.status === 'DITETAPKAN').length,
@@ -132,7 +138,7 @@ export function prepareAssignments(c: Context, entries: Choice[], email: string,
     assert(!override||(allowPK&&teacher.role==='PK'&&override.length>=10),'Pengecualian PK memerlukan pentadbir dan sebab sekurang-kurangnya 10 aksara.',403);
     const reasons = candidateReasons(simulated, task, teacher.id,'',index,!!override);
     assert(!reasons.length, `${teacher.name} (${clock(task.start)}–${clock(task.end)}) — ${reasons.join(' ')}`, 409);
-    const result: Assignment = { sessionId:c.sessionId,pkOverride:override,id: crypto.randomUUID(), date: c.date, scheduleId: c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
+    const result: Assignment = { coveredLessonIds:task.coveredLessonIds||[task.id],sessionId:c.sessionId,pkOverride:override,id: crypto.randomUUID(), date: c.date, scheduleId: c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
       teacherId: teacher.id, teacherName: teacher.name, note: text(entry.note, 500), status: 'AKTIF', createdBy: email };
     simulated.assignments.push(result);
     index.reserve(result);
@@ -143,15 +149,15 @@ export function suggest(c: Context,onlyIds?:string[]): Proposal {
   const index=availability(c),view = dayView(c,index);
   assert(c.schedule, 'Import jadual dahulu.');
   const choices: Choice[] = [], unavailable: string[] = [];
-  const ordered = view.tasks.filter(t => !t.assignment&&(!onlyIds||onlyIds.includes(t.id))).map(t => ({ task: t, count: c.teachers.filter(teacher => !candidateReasons(c, t, teacher.id,'',index,false,true).length).length }))
-    .sort((a, b) => a.count - b.count || a.task.start - b.task.start || a.task.id.localeCompare(b.task.id));
+  const ordered = view.tasks.filter(t => !t.assignment&&(!onlyIds||(t.coveredLessonIds||[t.id]).some(id=>onlyIds.includes(id)))).map(t => ({ task: t, count: c.teachers.filter(teacher => !candidateReasons(c, t, teacher.id,'',index,false,true).length).length }))
+    .sort((a,b)=>Number(c.teachers.some(t=>partnerFor(c,b.task,t.id)&&!candidateReasons(c,b.task,t.id,'',index,false,true).length))-Number(c.teachers.some(t=>partnerFor(c,a.task,t.id)&&!candidateReasons(c,a.task,t.id,'',index,false,true).length))||a.count-b.count||a.task.start-b.task.start||a.task.id.localeCompare(b.task.id));
   for (const { task } of ordered) {
     const count = (id: string) => index.assignments.get(id)?.length??0;
     const teaching = (id: string) => index.lessons.get(id)?.length??0;
     const available = c.teachers.filter(t => !candidateReasons(c, task, t.id,'',index,false,true).length)
-      .sort((a, b) => count(a.id) - count(b.id) || (c.history?.find(h=>h.id===a.id)?.week||0)-(c.history?.find(h=>h.id===b.id)?.week||0) || teaching(a.id) - teaching(b.id) || a.name.localeCompare(b.name));
+      .sort((a, b) => Number(!!partnerFor(c,task,b.id))-Number(!!partnerFor(c,task,a.id))||count(a.id) - count(b.id) || (c.history?.find(h=>h.id===a.id)?.week||0)-(c.history?.find(h=>h.id===b.id)?.week||0) || teaching(a.id) - teaching(b.id) || a.name.localeCompare(b.name));
     const teacher = available[0];
-    choices.push({ lessonId: task.id, teacherId: teacher?.id ?? '', note: '' });
+    choices.push({ lessonId: task.id, teacherId: teacher?.id ?? '', note: '',recommendation:teacher?(partnerFor(c,task,teacher.id)?'Partner diutamakan':'Calon lain berdasarkan ketersediaan dan agihan'):'Tiada calon yang layak' });
     if (!teacher) unavailable.push(task.id);
     else index.reserve({ id: task.id, date: c.date, scheduleId: c.schedule.id, lessonId: task.id, originalId: task.teacherId, original: task.original, teacherId: teacher.id, teacherName: teacher.name, note: '', status: 'AKTIF', createdBy: '' });
   }
