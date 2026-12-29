@@ -13,3 +13,5 @@
 @media(max-width:700px){.access-form{align-items:stretch;flex-direction:column}.login-badge{width:72px;height:72px}.school-brand .school-badge{width:48px;height:48px}}
 
 .day-toolbar>label select{width:115px;border:0;margin:0}.tracker-shortcut{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:.8125rem;margin:15px 0;color:var(--primary)}.filter-bar>label{min-width:190px}.filter-bar>input{min-width:0}
+
+.availability-row{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;margin:10px 0}.extra-list{margin-top:24px}.print-controls,.emergency-review{padding:16px;border:1px solid var(--border,#dbe5e8);border-radius:12px;margin:16px 0;background:#f8fbfb}.emergency-review p{font-size:13px}.availability-row input{min-width:0}@media(max-width:700px){.availability-row{grid-template-columns:1fr 1fr}.availability-row button{grid-column:1/-1}}

@@ -4,6 +4,9 @@ import { authenticate, authProxy, type AuthEnv } from './auth';
 import { neonDatabase, type Database } from './db';
 import { ReliefService } from './service';
 import { AccessService } from './access';
+import { EmergencyService } from './emergency';
+import { PrintingService } from './printing';
+import { ExtraTeacherService } from './extra-teachers';
 import { ProfileService } from './profiles';
 
 export interface Env extends AuthEnv { DATABASE_URL?: string; SCHOOL_NAME?: string; ASSETS?: { fetch(request: Request): Promise<Response> } }
@@ -38,6 +41,7 @@ export async function handle(request: Request, env: Env, database?: Database): P
         case '/api/revision': result = await service.revision(dateValue(date)); break;
         case '/api/candidates': {const allowPK=url.searchParams.get('allowPK')==='1';assert(!allowPK||identity.role==='admin','Pilihan PK hanya untuk pentadbir.',403);result=await service.candidates(dateValue(date),url.searchParams.get('lessonId')??'',allowPK);break;}
         case '/api/import': assert(identity.role === 'admin', 'Akses pentadbir diperlukan.', 403); result = await service.importInfo(); break;
+        case '/api/extra-teachers': result=await new ExtraTeacherService(db).list(identity);break;
         case '/api/profiles': result=await new ProfileService(db).list(dateValue(date),identity);break;
         case '/api/access': result=await access!.list(identity);break;
         default: throw new AppError('Endpoint tidak ditemui.', 404);
@@ -46,8 +50,12 @@ export async function handle(request: Request, env: Env, database?: Database): P
       const origin = request.headers.get('Origin');
       assert(!origin || origin === url.origin, 'Asal permintaan tidak dibenarkan.', 403);
       const data = await body(request);
-      if(url.pathname==='/api/profiles')result=await new ProfileService(db).save(data,identity);
-      else if (url.pathname === '/api/suggest') result = await service.propose(dateValue(data.date));
+      if(url.pathname==='/api/emergency/preview')result=await new EmergencyService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).preview(data);
+      else if(url.pathname==='/api/emergency/commit')result=await new EmergencyService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).commit(data,identity);
+      else if(url.pathname==='/api/print')result=await new PrintingService(db,env.SCHOOL_NAME,sessionValue(url.searchParams.get('session')||'pagi')).report(dateValue(data.date),data as unknown as import('../shared/model').PrintRequest);
+      else if(url.pathname==='/api/extra-teachers')result=await new ExtraTeacherService(db).save(data,identity);
+      else if(url.pathname==='/api/profiles')result=await new ProfileService(db).save(data,identity);
+      else if (url.pathname === '/api/suggest') result = await service.propose(dateValue(data.date),data.lessonIds);
       else if(url.pathname==='/api/access/add'||url.pathname==='/api/access/remove')result=await access!.change(url.pathname.split('/').at(-1)!,data,identity);
       else if (url.pathname === '/api/import/preview' || url.pathname === '/api/import/commit') {
         assert(identity.role === 'admin', 'Import hanya untuk pentadbir.', 403);

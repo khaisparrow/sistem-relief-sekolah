@@ -58,9 +58,11 @@ export function availability(c:Context) {
   for(const a of (c.allAssignments||c.assignments))if(a.status==='AKTIF')reserve(a);
   return {roster,byId,lessons,absences,assignments,reserve,roles,absenceOverlaps};
 }
-export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, excluded = '', index=availability(c),allowPK=false): string[] {
+export function candidateReasons(c: Context, lesson: Lesson, teacherId: string, excluded = '', index=availability(c),allowPK=false,automatic=false): string[] {
   const reasons: string[] = [];
   if (!index.roster.has(teacherId)) return ['Guru tidak aktif dalam jadual ini.'];
+  const extra=c.teachers.find(t=>t.id===teacherId)?.extra;
+  if(extra){if(automatic&&!extra.autoSuggest)reasons.push('Guru tambahan ditetapkan untuk pilihan manual sahaja.');if(!extra.windows.some(w=>w.sessionId===(lesson.sessionId||c.sessionId||'pagi')&&w.day===(weekday(c.date)||7)&&w.start<=lesson.start&&w.end>=lesson.end))reasons.push('Di luar waktu tersedia guru tambahan.');}
   const policy=policyReason(c,teacherId,allowPK,index);if(policy)reasons.push(policy);
   if (teacherId === lesson.teacherId) reasons.push('Guru asal bagi kelas ini.');
   if (index.absences.get(teacherId)?.some(a => index.absenceOverlaps(a,lesson))) reasons.push('Tidak hadir dalam tempoh ini.');
@@ -137,16 +139,16 @@ export function prepareAssignments(c: Context, entries: Choice[], email: string,
     return result;
   });
 }
-export function suggest(c: Context): Proposal {
+export function suggest(c: Context,onlyIds?:string[]): Proposal {
   const index=availability(c),view = dayView(c,index);
   assert(c.schedule, 'Import jadual dahulu.');
   const choices: Choice[] = [], unavailable: string[] = [];
-  const ordered = view.tasks.filter(t => !t.assignment).map(t => ({ task: t, count: c.teachers.filter(teacher => !candidateReasons(c, t, teacher.id,'',index).length).length }))
+  const ordered = view.tasks.filter(t => !t.assignment&&(!onlyIds||onlyIds.includes(t.id))).map(t => ({ task: t, count: c.teachers.filter(teacher => !candidateReasons(c, t, teacher.id,'',index,false,true).length).length }))
     .sort((a, b) => a.count - b.count || a.task.start - b.task.start || a.task.id.localeCompare(b.task.id));
   for (const { task } of ordered) {
     const count = (id: string) => index.assignments.get(id)?.length??0;
     const teaching = (id: string) => index.lessons.get(id)?.length??0;
-    const available = c.teachers.filter(t => !candidateReasons(c, task, t.id,'',index).length)
+    const available = c.teachers.filter(t => !candidateReasons(c, task, t.id,'',index,false,true).length)
       .sort((a, b) => count(a.id) - count(b.id) || (c.history?.find(h=>h.id===a.id)?.week||0)-(c.history?.find(h=>h.id===b.id)?.week||0) || teaching(a.id) - teaching(b.id) || a.name.localeCompare(b.name));
     const teacher = available[0];
     choices.push({ lessonId: task.id, teacherId: teacher?.id ?? '', note: '' });

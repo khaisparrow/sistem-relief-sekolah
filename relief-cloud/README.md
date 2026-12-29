@@ -1,4 +1,4 @@
-# Relief Sekolah — versi Cloud 2.1
+# Relief Sekolah — versi Cloud 2.2
 
 Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan **Neon PostgreSQL**. Kod disimpan di GitHub. Versi Google Apps Script / Google Sheets dalam projek asal terus boleh digunakan secara berasingan.
 
@@ -63,7 +63,7 @@ Jangan dedahkan mod setempat ke internet. Pilihan akaun contoh hanya tersedia da
 
 1. Cipta projek Neon PostgreSQL, sebaiknya berhampiran Malaysia, contohnya Singapore.
 2. Cipta pangkalan data `relief`. Salin connection string untuk pelayan.
-3. Jalankan semua fail SQL dalam folder `migrations/` mengikut urutan nama (`001`, kemudian `002`) melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
+3. Jalankan semua fail SQL dalam folder `migrations/` mengikut urutan nama (`001` hingga `005`) melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
 4. Aktifkan Neon Auth pada pangkalan data sama. Aktifkan Email OTP / e-mel dengan kod, benarkan pendaftaran serta wajibkan pengesahan e-mel. Salin **Auth URL**.
 5. Tambah origin aplikasi Cloudflare yang lengkap, contohnya `https://relief-sekolah-cloud.nama-akaun.workers.dev`, dalam **Trusted domains / origins** Neon Auth.
 
@@ -158,4 +158,43 @@ Jalankan semua migrasi mengikut urutan: `001`, `002`, `003`, `004`. Migrasi mena
 
 Kedua-dua sesi menggunakan aplikasi dan database yang sama. AJK sedia ada boleh memilih kedua-dua sesi; sekatan akses AJK mengikut sesi belum diperkenalkan dalam keluaran ini. Tarikh / sesi serta draf berasingan bagi setiap tab pelayar. Penetapan boleh memerlukan muat semula jika pengguna lain mengubah data harian semasa reset.
 
-Fasa selepas asas ini: pengurusan kecemasan dan slip perubahan terpilih, padanan partner mengajar, portal semakan guru serta bank bahan MMI. Ketua kelas murid tidak dimasukkan sebagai guru ganti.
+Fasa seterusnya: padanan partner mengajar, portal semakan guru serta bank bahan MMI. Ketua kelas murid tidak dimasukkan sebagai guru ganti.
+
+## Naik taraf 2.2 — kecemasan, cetakan perubahan dan Guru Tambahan
+
+### Jika guru memaklumkan kecemasan selepas relief disimpan
+
+1. Pilih tarikh serta sesi yang betul. Dalam borang ketidakhadiran, tandakan **Kes kecemasan / perluas tempoh**.
+2. Pilih guru, sebab dan tempoh. Guru yang sudah mempunyai rekod juga boleh dipilih untuk meluaskan tempoh ketidakhadiran.
+3. Tekan **Pratonton kecemasan**. Semak kelas asal yang baharu memerlukan relief dan penetapan guru berkenaan yang bertindih.
+4. Tandakan pengesahan, kemudian **Sahkan kecemasan**. Hanya penetapan terjejas ditandakan **BATAL**. Penetapan lain kekal, termasuk kelas asal guru ini yang telah mempunyai pengganti.
+5. Tekan **Cadangkan untuk kes ini**, semak dan simpan. Butang ini menyusun waktu kes tersebut sahaja. Butang cadangan biasa masih meliputi semua waktu belum ditetapkan.
+6. Jika makluman menyebut sesi lain turut terjejas, tukar ke sesi itu dan selesaikan waktu yang belum ditetapkan. Kecemasan dalam satu sesi tidak merekod ketidakhadiran sepanjang sesi lain secara automatik.
+
+Perluasan menggunakan gabungan tempoh lama dan baharu, termasuk masa di antaranya jika kedua-dua tempoh terpisah. Tempoh tidak dipendekkan. Rekod lama ditandakan BATAL dan rekod baharu disimpan. Jika AJK lain mengubah data selepas pratonton, sistem meminta pratonton semula. Kegagalan transaksi memulihkan semua perubahan kes tersebut bersama-sama.
+
+### Cetak relief baharu atau rekod tertentu sahaja
+
+- **Cetak relief baharu sahaja** mencetak penetapan aktif daripada **simpanan terakhir dalam tab, tarikh, sesi dan akaun tersebut**. Ia bukan semua perubahan sejak awal hari atau sejak cetakan terakhir. Simpanan manual satu waktu juga menjadi simpanan terakhir.
+- Untuk menggabungkan beberapa simpanan, tandakan kotak **Cetak** pada rekod tersimpan, kemudian **Cetak pilihan**. Butang menunjukkan bilangan yang dipilih.
+- Pilih **Guru ganti untuk cetakan** untuk mengehadkan laporan kepada guru tertentu dalam skop baharu / pilihan / penuh.
+- **Cetak jadual penuh** menyediakan keseluruhan jadual pada tarikh serta sesi tersebut, termasuk waktu belum ditetapkan.
+
+Selepas pengesahan kecemasan atau reset, penanda simpanan terakhir dikosongkan sehingga relief baharu disimpan. Rekod BATAL tidak dimasukkan dalam cetakan baharu atau terpilih. Jika pilihan sudah tidak aktif, sistem meminta semakan; ia tidak menukar skop kepada jadual penuh. Cetakan hanya membaca data dan tidak mengubah penetapan, status atau masa kemas kini. Pilihan tersimpan dalam tab pelayar; apabila membuka tab lain, pilih rekod yang hendak dicetak semula.
+
+Gunakan butang cetakan aplikasi untuk menyediakan laporan sebelum dialog pencetak dibuka. Dalam dialog itu, pilih pencetak atau **Save as PDF**.
+
+### Tambah kaunselor atau guru praktikum tanpa jadual PDF
+
+1. Pentadbir buka **Guru Tambahan**. Pilih **Daftar nama baharu**, atau pilih rekod sedia ada jika orang yang sama sudah pernah didaftarkan.
+2. Isi nama serta kategori **Kaunselor**, **Guru praktikum** atau **Guru lain**. Kaunselor menggunakan jawatan Kaunselor; praktikum menggunakan Guru biasa. Tarikh tamat wajib bagi praktikum.
+3. Pilih tarikh mula dan sesi bertugas. Tambah waktu tersedia mengikut hari, sesi dan masa sebenar. Contohnya, Isnin sesi pagi 09:00–11:00. Ulang untuk hari lain. Jangan masukkan waktu tugas kaunseling / bimbingan yang masih perlu dijalankan.
+4. Secara lalai, guru hanya boleh dipilih secara manual dalam waktu tersedia. Tandakan **Benarkan cadangan automatik dalam waktu tersedia** jika pentadbir mahu sistem mencadangkannya. Tanpa waktu tersedia, guru tidak boleh diberikan relief.
+5. Simpan. Nama muncul pada borang ketidakhadiran, senarai calon dan tracker bagi tarikh serta sesi yang layak. Tidak perlu import semula jadual PDF.
+6. Untuk menamatkan khidmat, ubah tarikh tamat atau nyahaktifkan mulai tarikh perubahan. Identiti serta rekod relief lama dikekalkan. Perubahan ketersediaan tidak membatalkan penetapan secara senyap; semak amaran pada penetapan yang telah disimpan.
+
+Guru Tambahan bukan akaun AJK. Akses log masuk masih diurus dalam **Pengurusan AJK**. Had 7/5/3 tetap menggunakan pengajaran asal yang terdapat dalam jadual. Tugas guru yang tidak direkod dalam jadual perlu diwakili melalui waktu tersedia dan semakan AJK.
+
+Apabila jadual rasmi guru ini diperoleh, import dengan padanan identiti yang sama. Nama yang sepadan dipadankan; semak pratonton jika ejaan berbeza. Dalam sesi yang sudah mempunyai jadual rasmi guru tersebut, jadual rasmi digunakan menggantikan tetapan waktu Guru Tambahan. Jangan pilih Guru baharu untuk orang sama. Import seterusnya mengekalkan Guru Tambahan yang masih berkuat kuasa walaupun nama mereka tiada dalam PDF.
+
+Pembangun: jalankan `005_emergency_extra_print.sql` selepas migrasi `001`–`004` **sebelum** menerbitkan kod 2.2. Ia menambah sejarah Guru Tambahan, ID kumpulan simpanan dan hasil resit idempotensi. Penetapan lama tidak mempunyai ID kumpulan; gunakan kotak pilihan atau cetakan penuh untuk rekod tersebut. Versi GAS / Google Sheets tidak terlibat dalam naik taraf ini.

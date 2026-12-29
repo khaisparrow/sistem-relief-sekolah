@@ -8,13 +8,14 @@ import type { DayView } from '../../shared/model';
 import { today } from '../../shared/domain';
 import { DailyWorkspace } from './DailyWorkspace';
 import { ImportPage } from './ImportPage';
+import { ExtraTeachersPage } from './ExtraTeachersPage';
 import { ProfilePage } from './ProfilePage';
 import { AccessPage } from './AccessPage';
 import { SchoolBadge } from '../components/SchoolBadge';
 
 export function App() {
   const client = useQueryClient();
-  const [date,setDate] = useState(today()), [tab,setTab] = useState<'relief'|'summary'|'absences'|'import'|'access'|'profiles'>('relief');
+  const [date,setDate] = useState(today()), [tab,setTab] = useState<'relief'|'summary'|'absences'|'import'|'access'|'profiles'|'extras'>('relief');
   const [session,setSession]=useState(currentSession());
   const [busy,setBusy] = useState(false), [notice,setNotice] = useState('');
   const me = useQuery({ queryKey:['me'], queryFn:()=>api<Me>('me'), retry:false });
@@ -31,8 +32,8 @@ export function App() {
     { key:'summary' as const, icon:UsersRound, label:'Ringkasan guru' },
     { key:'absences' as const, icon:ClipboardList, label:'Guru tidak hadir' }
   ];
-  if (me.data?.role === 'admin') navigation.push({ key:'import',icon:FileUp,label:'Import jadual' },{key:'access',icon:UserCog,label:'Pengurusan AJK'},{key:'profiles',icon:GraduationCap,label:'Profil guru'});
-  const title = tab === 'relief' ? 'Relief harian' : tab === 'summary' ? 'Ringkasan guru' : tab === 'absences' ? 'Senarai guru tidak hadir' : tab==='access'?'Pengurusan AJK':tab==='profiles'?'Profil guru':'Import jadual';
+  if (me.data?.role === 'admin') navigation.push({ key:'import',icon:FileUp,label:'Import jadual' },{key:'access',icon:UserCog,label:'Pengurusan AJK'},{key:'profiles',icon:GraduationCap,label:'Profil guru'},{key:'extras',icon:UsersRound,label:'Guru Tambahan'});
+  const title = tab === 'relief' ? 'Relief harian' : tab === 'summary' ? 'Ringkasan guru' : tab === 'absences' ? 'Senarai guru tidak hadir' : tab==='access'?'Pengurusan AJK':tab==='extras'?'Guru Tambahan':tab==='profiles'?'Profil guru':'Import jadual';
   if(!import.meta.env.DEV&&me.error instanceof ApiError&&me.error.status===401)return <Login/>;
   return <div className="app-shell">
     <aside className="sidebar screen-only"><a href="/" className="brand school-brand"><SchoolBadge/><span>Relief<span className="brand-school">SMK Taman Desa 2</span></span></a>
@@ -48,7 +49,7 @@ export function App() {
       {notice && <div className="info-banner screen-only" role="status">{notice}<button className="text-button" onClick={()=>setNotice('')}>Tutup</button></div>}
       {(me.error || day.error) && <div className="error-banner screen-only" role="alert">{(me.error||day.error)?.message}<button className="text-button" onClick={()=>location.reload()}>Cuba semula</button></div>}
       {!me.data || !day.data ? <div className="loading-grid" aria-busy={true}>{!me.error&&!day.error&&Array.from({length:4},(_,i)=><div key={i} className="skeleton"/>)}</div> : <>
-        {tab==='profiles'?(me.data.role==='admin'?<ProfilePage onBusy={setBusy}/>:null):tab==='access'?(me.data.role==='admin'?<AccessPage email={me.data.email} onBusy={setBusy}/>:null):tab==='import' ? <ImportPage key={me.data.email+session} onBusy={setBusy} onComplete={effective=>{setDate(effective>today()?effective:today());setTab('relief');void client.invalidateQueries({queryKey:['day']});}}/> :
+        {tab==='extras'?(me.data.role==='admin'?<ExtraTeachersPage onBusy={setBusy}/>:null):tab==='profiles'?(me.data.role==='admin'?<ProfilePage onBusy={setBusy}/>:null):tab==='access'?(me.data.role==='admin'?<AccessPage email={me.data.email} onBusy={setBusy}/>:null):tab==='import' ? <ImportPage key={me.data.email+session} onBusy={setBusy} onComplete={effective=>{setDate(effective>today()?effective:today());setTab('relief');void client.invalidateQueries({queryKey:['day']});}}/> :
           <DailyWorkspace key={date+session+me.data.email} date={date} day={day.data} tab={tab} me={me.data} onBusy={setBusy} onImport={()=>setTab('import')} onTracker={()=>setTab('summary')} onLatest={()=>setDate(day.data!.latestSchedule!.effectiveOn)} />}
       </>}
     </main>

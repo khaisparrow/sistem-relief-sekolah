@@ -1,7 +1,9 @@
 export type Status = 'AKTIF' | 'BATAL';
 export type SessionId='pagi'|'petang';
 export type TeacherRole='BIASA'|'GKMP'|'KAUNSELOR'|'PK';
-export interface Teacher { id: string; name: string; active?: boolean; role?:TeacherRole; roleConfirmed?:boolean }
+export interface AvailableWindow {sessionId:SessionId;day:number;start:number;end:number}
+export interface ExtraConfig {kind:'KAUNSELOR'|'PRAKTIKUM'|'LAIN';autoSuggest:boolean;windows:AvailableWindow[]}
+export interface Teacher { id: string; name: string; active?: boolean; role?:TeacherRole; roleConfirmed?:boolean;extra?:ExtraConfig }
 export interface Schedule { id: string; label: string; effectiveOn: string; importedAt?: string }
 export interface Lesson {
   sessionId?:SessionId;
@@ -14,7 +16,7 @@ export interface Absence {
   reason: string; status: Status; createdBy: string;
 }
 export interface Assignment {
-  sessionId?:SessionId; pkOverride?:string;
+  sessionId?:SessionId; pkOverride?:string; batchId?:string;
   id: string; date: string; scheduleId: string; lessonId: string; originalId: string; original: string;
   teacherId: string; teacherName: string; note: string; status: Status; createdBy: string;
 }
@@ -45,4 +47,8 @@ export interface PreparedImport {
   teachers: Teacher[]; lessons: Lesson[]; inactive: Teacher[];
   newTeachers: number; matched: number; label: string; effectiveOn: string;
 }
+export interface EmergencyPreview {token:string;revision:string;teacherName:string;existingAbsence:boolean;start:string;end:string;newLessons:Lesson[];affected:{id:string;lessonId:string;sessionId:string;teacherName:string;classLabel:string;subject:string;start:number;end:number}[]}
+export interface EmergencyResult {pendingLessonIds:string[];affectedSessions:string[];cancelledAssignmentIds:string[];absenceId:string}
+export interface PrintRequest {mode:'all'|'batch'|'selected';batchId?:string;ids?:string[];teacherId?:string}
+export interface PrintReport {day:DayView;scopeLabel:string}
 export const REASONS = ['JADUAL ANJAL','MESY(DALAMAN)','MESY(PPD)','MESY(KPM)','MESY(LAIN-LAIN)','CRK','MC','URUSAN ANAK','PINDAH','PENGURUSAN KELAS','BENGKEL(DLMAN)','MESY(PENGURUSAN)','SPM','LEWAT','APPT. HOSPITAL','CUTI BERSALIN','CUTI KUARANTIN','URUSAN PERIBADI','AKTIVITI KOKURIKULUM','HAJI/UMRAH/KEAGAMAAN','UJIAN LISAN/MENDENGAR','UTQH / UAS','CTRK','AKTIVITI SEKOLAH'];

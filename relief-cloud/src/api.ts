@@ -1,4 +1,4 @@
-import type { DayView, Identity } from '../shared/model';
+import type { DayView, Identity, EmergencyResult } from '../shared/model';
 import { sessionToken } from './auth';
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 export function currentSession():'pagi'|'petang' {return sessionStorage.getItem('relief-session')==='petang'?'petang':'pagi';}
@@ -23,4 +23,4 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
   return result;
 }
 export type Me = Identity & { today: string };
-export type MutationResult = { day: DayView; affected?: number; replay?: boolean };
+export type MutationResult = { day: DayView; affected?: number; replay?: boolean; batchId?:string; createdAssignmentIds?:string[]; emergency?:EmergencyResult };

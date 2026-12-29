@@ -18,7 +18,7 @@ export class ReliefService {
       const r = result.rows[0]; return { revision: `${r.school}:${r.day}:${r.schedule}` };
     });
   }
-  propose(date: string) { return this.db.read(async tx => suggest(await this.load(tx, dateValue(date)))); }
+  propose(date:string,ids?:unknown){assert(ids===undefined||(Array.isArray(ids)&&ids.length<=1000&&ids.every(id=>typeof id==='string'&&id.length<=100)),'Senarai waktu tidak sah.');return this.db.read(async tx=>suggest(await this.load(tx,dateValue(date)),ids as string[]|undefined));}
   candidates(date: string, lessonId: string,allowPK=false) {
     return this.db.read(async tx => {
       const c = await this.load(tx, dateValue(date)), task = dayView(c).tasks.find(t => t.id === lessonId);
@@ -28,22 +28,22 @@ export class ReliefService {
         .sort((a, b) => a.reasons.length - b.reasons.length || a.count - b.count || a.name.localeCompare(b.name)) };
     });
   }
-  async mutate(operation: string, raw: Mutation, identity: Identity) {
+  async mutate(operation: string, raw: Mutation, identity: Identity):Promise<{day:ReturnType<typeof dayView>;affected?:number;replay?:boolean;batchId?:string;createdAssignmentIds?:string[]}> {
     const date = dateValue(raw.date), key = text(raw.key, 80);
     assert(/^[a-f\d-]{36}$/.test(key), 'ID permintaan tidak sah.');
     const fingerprint = await hash({session:this.sessionId,raw});
     return this.db.transaction(async tx => {
       // Serialise short writes, then validate against the latest committed timetable and day.
       await tx.query('SELECT id FROM school WHERE id=1 FOR UPDATE');
-      const receipt = await tx.query<{ actor: string; operation: string; payload_hash: string }>('SELECT actor,operation,payload_hash FROM mutation_receipts WHERE key=$1', [key]);
+      const receipt = await tx.query<{ actor: string; operation: string; payload_hash: string;result_json:{batchId?:string;createdAssignmentIds?:string[]} }>('SELECT actor,operation,payload_hash,result_json FROM mutation_receipts WHERE key=$1', [key]);
       if (receipt.rows[0]) {
         const r = receipt.rows[0];
         assert(r.actor === identity.email && r.operation === operation && r.payload_hash === fingerprint, 'ID permintaan telah digunakan untuk kandungan lain.', 409);
-        return { day: dayView(await this.load(tx, date)), replay: true };
+        return { day: dayView(await this.load(tx, date)),...r.result_json, replay: true };
       }
       const c = await this.load(tx, date);
       if (operation !== 'reset') sameSchedule(c, raw.scheduleId);
-      let affected = 0;
+      let affected = 0;let createdAssignmentIds:string[]=[];
       if (operation === 'absences') {
         const rows = prepareAbsences(c, raw.entries as AbsenceInput[], identity.email);
         await tx.query(`INSERT INTO session_absences(id,date,teacher_id,teacher_name,start_min,end_min,reason,status,created_by,updated_by,session_id)
@@ -56,10 +56,10 @@ export class ReliefService {
         if (replace) assert(raw.revision === revision(c), 'Data berubah. Semak penetapan semula.', 409);
         const rows = prepareAssignments(c, raw.entries as Choice[], identity.email, replace,identity.role==='admin');
         if (replace) await tx.query(`UPDATE assignments SET status='BATAL',updated_by=$3,updated_at=now() WHERE date=$1::date AND lesson_id=$2 AND status='AKTIF'`, [date, rows[0].lessonId, identity.email]);
-        await tx.query(`INSERT INTO assignments(id,date,schedule_id,lesson_id,original_id,original_name,teacher_id,teacher_name,note,created_by,updated_by,session_id,pk_override)
-          SELECT id,$2::date,"scheduleId","lessonId","originalId",original,"teacherId","teacherName",note,$3,$3,$4,COALESCE("pkOverride",'') FROM jsonb_to_recordset($1::jsonb)
-          AS x(id text,"scheduleId" text,"lessonId" text,"originalId" text,original text,"teacherId" text,"teacherName" text,note text,"pkOverride" text)`, [JSON.stringify(rows), date, identity.email,this.sessionId]);
-        affected = rows.length;
+        await tx.query(`INSERT INTO assignments(id,date,schedule_id,lesson_id,original_id,original_name,teacher_id,teacher_name,note,created_by,updated_by,session_id,pk_override,batch_id)
+          SELECT id,$2::date,"scheduleId","lessonId","originalId",original,"teacherId","teacherName",note,$3,$3,$4,COALESCE("pkOverride",''),$5 FROM jsonb_to_recordset($1::jsonb)
+          AS x(id text,"scheduleId" text,"lessonId" text,"originalId" text,original text,"teacherId" text,"teacherName" text,note text,"pkOverride" text)`, [JSON.stringify(rows), date, identity.email,this.sessionId,key]);
+        affected = rows.length;createdAssignmentIds=rows.map(r=>r.id);
       } else if (operation === 'reset') {
         assert(raw.confirmed && raw.revision === revision(c), 'Data berubah atau reset belum disahkan. Muat semula.', 409);
         affected = c.assignments.filter(a => a.status === 'AKTIF').length;
@@ -81,8 +81,9 @@ export class ReliefService {
       } else throw new AppError('Operasi tidak ditemui.', 404);
       await tx.query('INSERT INTO daily_revisions(date,revision) VALUES($1::date,1) ON CONFLICT(date) DO UPDATE SET revision=daily_revisions.revision+1', [date]);
       await tx.query('INSERT INTO audit_events(id,actor,action,date,details) VALUES($1,$2,$3,$4::date,$5::jsonb)', [crypto.randomUUID(), identity.email, operation, date, JSON.stringify({ affected,session:this.sessionId, requestId: key })]);
-      await tx.query('INSERT INTO mutation_receipts(key,actor,operation,payload_hash,date) VALUES($1,$2,$3,$4,$5::date)', [key, identity.email, operation, fingerprint, date]);
-      return { day: dayView(await this.load(tx, date)), affected };
+      const result=createdAssignmentIds.length?{batchId:key,createdAssignmentIds}:{};
+      await tx.query('INSERT INTO mutation_receipts(key,actor,operation,payload_hash,date,result_json) VALUES($1,$2,$3,$4,$5::date,$6::jsonb)', [key, identity.email, operation, fingerprint, date,JSON.stringify(result)]);
+      return { day: dayView(await this.load(tx, date)), affected,...result };
     });
   }
   importInfo() {
@@ -99,6 +100,8 @@ export class ReliefService {
     const current=await this.load(tx,prepared.effectiveOn);
     for(const t of prepared.teachers){const old=current.teachers.find(x=>x.id===t.id);if(old)Object.assign(t,{role:old.role,roleConfirmed:old.roleConfirmed});}
     const other=(await tx.query<{teacher_id:string}>(`SELECT st.teacher_id FROM schedule_teachers st JOIN (SELECT DISTINCT ON(session_id) id FROM schedules WHERE session_id<>$1 ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC) s ON s.id=st.schedule_id`,[this.sessionId])).rows;
+    const manual=(await tx.query<{teacher_id:string}>(`SELECT e.teacher_id FROM extra_teacher_versions e WHERE e.effective_on=(SELECT max(v.effective_on) FROM extra_teacher_versions v WHERE v.teacher_id=e.teacher_id AND v.effective_on<=$1::date) AND e.enabled AND e.active_until>=$1::date`,[prepared.effectiveOn])).rows;
+    prepared.inactive=prepared.inactive.filter(t=>!manual.some(e=>e.teacher_id===t.id));
     prepared.inactive=prepared.inactive.filter(t=>!other.some(o=>o.teacher_id===t.id));
     const cross=(await tx.query<{teacher_id:string;day:number;start_min:number;end_min:number}>(`SELECT l.teacher_id,l.day,l.start_min,l.end_min FROM lessons l JOIN schedules s ON s.id=l.schedule_id WHERE s.session_id<>$1 AND (s.effective_on>=$2::date OR s.id IN(SELECT DISTINCT ON(session_id) id FROM schedules WHERE session_id<>$1 AND effective_on<=$2::date ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC))`,[this.sessionId,prepared.effectiveOn])).rows;
     for(const l of prepared.lessons)assert(!cross.some(o=>o.teacher_id===l.teacherId&&o.day===l.day&&o.start_min<l.end&&l.start<o.end_min),`Jadual ${prepared.teachers.find(t=>t.id===l.teacherId)?.name} bertindih dengan sesi lain.`);
@@ -109,7 +112,7 @@ export class ReliefService {
     const key = (l: Context['lessons'][number]) => JSON.stringify([l.teacherId,l.day,l.period,l.start,l.end,l.subject,l.classLabel,l.room]);
     for (const { date } of affectedDates) {
       const old = await this.load(tx, date);
-      const proposed = { ...old,teachers:prepared.teachers.map(t=>({...t,role:old.teachers.find(x=>x.id===t.id)?.role||t.role})),lessons:prepared.lessons.map(l=>({...l,sessionId:this.sessionId as 'pagi'|'petang'})),allLessons:[...(old.allLessons||old.lessons).filter(l=>(l.sessionId||'pagi')!==this.sessionId),...prepared.lessons.map(l=>({...l,sessionId:this.sessionId as 'pagi'|'petang'}))] };
+      const proposed = { ...old,teachers:[...prepared.teachers.map(t=>({...t,role:old.teachers.find(x=>x.id===t.id)?.role||t.role})),...old.teachers.filter(t=>t.extra&&!prepared.teachers.some(n=>n.id===t.id))],lessons:prepared.lessons.map(l=>({...l,sessionId:this.sessionId as 'pagi'|'petang'})),allLessons:[...(old.allLessons||old.lessons).filter(l=>(l.sessionId||'pagi')!==this.sessionId),...prepared.lessons.map(l=>({...l,sessionId:this.sessionId as 'pagi'|'petang'}))] };
       const preliminary = old.assignments.filter(a => a.status === 'AKTIF').filter(a => {
         const previous = old.lessons.find(l => l.id === a.lessonId), next = prepared.lessons.find(l => l.id === a.lessonId);
         const absent = next && old.absences.some(x => x.status === 'AKTIF' && x.teacherId === next.teacherId && x.start < next.end && next.start < x.end);
@@ -155,7 +158,7 @@ export class ReliefService {
         SELECT $1,id,"teacherId",day,period,"start","end",subject,"classLabel",room,"blockId",page FROM jsonb_to_recordset($2::jsonb)
         AS x(id text,"teacherId" text,day integer,period integer,"start" integer,"end" integer,subject text,"classLabel" text,room text,"blockId" text,page text)`, [id, JSON.stringify(p.lessons)]);
       if (plan.cancelled.length) await tx.query(`UPDATE assignments SET status='BATAL',updated_by=$2,updated_at=now() WHERE id=ANY($1::text[])`, [plan.cancelled.map(x => x.id), identity.email]);
-      await tx.query(`UPDATE teachers t SET active=EXISTS(SELECT 1 FROM schedule_teachers st JOIN (SELECT DISTINCT ON(session_id) id FROM schedules ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC) s ON s.id=st.schedule_id WHERE st.teacher_id=t.id)`);
+      await tx.query(`UPDATE teachers t SET active=EXISTS(SELECT 1 FROM schedule_teachers st JOIN (SELECT DISTINCT ON(session_id) id FROM schedules ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC) s ON s.id=st.schedule_id WHERE st.teacher_id=t.id) OR EXISTS(SELECT 1 FROM extra_teacher_versions e WHERE e.teacher_id=t.id AND e.effective_on=(SELECT max(v.effective_on) FROM extra_teacher_versions v WHERE v.teacher_id=t.id AND v.effective_on<=(now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date) AND e.enabled AND e.active_until>=(now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date)`);
       await tx.query('UPDATE school SET revision=revision+1 WHERE id=1');
       await tx.query('INSERT INTO audit_events(id,actor,action,date,details) VALUES($1,$2,\'import\',$3::date,$4::jsonb)', [crypto.randomUUID(), identity.email, p.effectiveOn, JSON.stringify({ scheduleId: id, teachers: p.teachers.length, lessons: p.lessons.length, cancelled: plan.cancelled.length })]);
       await tx.query('INSERT INTO mutation_receipts(key,actor,operation,payload_hash,date) VALUES($1,$2,\'import\',$3,$4::date)', [key, identity.email, fingerprint, p.effectiveOn]);
