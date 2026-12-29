@@ -63,7 +63,7 @@ Jangan dedahkan mod setempat ke internet. Pilihan akaun contoh hanya tersedia da
 
 1. Cipta projek Neon PostgreSQL, sebaiknya berhampiran Malaysia, contohnya Singapore.
 2. Cipta pangkalan data `relief`. Salin connection string untuk pelayan.
-3. Jalankan semua fail SQL dalam folder `migrations/` mengikut urutan nama (`001` hingga `005`) melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
+3. Jalankan semua fail SQL dalam folder `migrations/` mengikut urutan nama (`001` hingga `006`) melalui SQL Editor Neon. Alternatif: tetapkan `DATABASE_URL` pada persekitaran Terminal dan jalankan `npm run db:migrate`.
 4. Aktifkan Neon Auth pada pangkalan data sama. Aktifkan Email OTP / e-mel dengan kod, benarkan pendaftaran serta wajibkan pengesahan e-mel. Salin **Auth URL**.
 5. Tambah origin aplikasi Cloudflare yang lengkap, contohnya `https://relief-sekolah-cloud.nama-akaun.workers.dev`, dalam **Trusted domains / origins** Neon Auth.
 
