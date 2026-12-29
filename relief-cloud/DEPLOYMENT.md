@@ -9,7 +9,7 @@
 
 Pentadbir awal menggunakan e-mel pemilik akaun Neon / GitHub yang disambungkan. E-mel sebenar disimpan dalam Worker secrets, bukan fail ini. Log masuk pertama serta penerimaan OTP perlu diuji oleh pemilik e-mel. Untuk memberi atau membatalkan akses AJK, pentadbir menggunakan menu **Pengurusan AJK** dalam aplikasi. Senarai lama `ALLOWED_EMAILS` dipindahkan sekali ke Neon; selepas itu menu ini mengurus keahlian terus dalam pangkalan data. Akaun pentadbir kekal ditentukan oleh `ADMIN_EMAILS` dan dilindungi daripada dibuang melalui menu ini.
 
-Skema pangkalan data telah dipasang. Data jadual dan rekod operasi Google Sheets belum diimport atau dipindahkan. Import fail jadual melalui aplikasi selepas log masuk. Data contoh hanya digunakan dalam PostgreSQL setempat.
+Skema pangkalan data telah dipasang. Jadual dan rekod yang telah dimasukkan melalui aplikasi cloud dikekalkan semasa naik taraf. Pemindahan keseluruhan sejarah Google Sheets belum dilakukan. Data contoh hanya digunakan dalam PostgreSQL setempat. Jadual sesi petang perlu diimport selepas memilih sesi Petang.
 
 Semakan: TypeScript, build, ujian PostgreSQL / akses, aliran pelayar dua akaun setempat dan paparan login live. API live memerlukan pengesahan. Belum ada ujian beban penggunaan sekolah penuh atau pengesahan OTP live oleh pemilik e-mel.
 
@@ -18,3 +18,4 @@ Penerbitan awal dibuat menggunakan Wrangler pada komputer yang sudah disambungka
 Migrasi `002_coordinator_access.sql` menambah jadual keahlian AJK dan penanda pemindahan awal. Migrasi telah diuji pada branch Neon `dev-ajk-access` sebelum dipasang pada production. Branch pembangunan ini dikekalkan berasingan untuk semakan seterusnya. Lencana sekolah menggunakan imej asal yang dibekalkan pemilik projek.
 
 Versi 2.1 menambah pemisahan sesi pagi/petang, profil jawatan bertarikh, limiter pengajaran asal 7/5/3, pengecualian PK oleh pentadbir dan tracker agihan. Migrasi `003` serta `004` diuji pada branch `dev-sessions-limiter` sebelum production. Jadual sedia ada kekal sesi pagi; pentadbir perlu menetapkan jawatan sebenar melalui Profil guru dan mengimport jadual petang sendiri. Panduan 2.1 dalam README menerangkan jadual ketidakhadiran baharu dan fasa seterusnya.
+
