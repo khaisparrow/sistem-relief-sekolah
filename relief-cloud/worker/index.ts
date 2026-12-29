@@ -32,6 +32,16 @@ export async function handle(request: Request, env: Env, database?: Database): P
     const access=db?new AccessService(db,env):null;
     const allowed=async(email:string)=>{assert(access,'Pangkalan data akses belum disambungkan.',503);return access.allowed(email);};
     if(url.pathname.startsWith('/auth/'))return await authProxy(request,env,allowed);
+    if(['/api/shared/teachers','/api/shared/day'].includes(url.pathname)){
+      assert(request.method==='GET','Portal bersama hanya untuk semakan.',405);assert(db,'Pangkalan data belum disambungkan.',503);
+      const date=dateValue(url.searchParams.get('date')),session=sessionValue(url.searchParams.get('session')||'pagi');
+      const teacherId=url.pathname==='/api/shared/day'?url.searchParams.get('teacherId')||'':'';
+      if(url.pathname==='/api/shared/day')assert(teacherId.length>0&&teacherId.length<=100,'Pilih nama guru yang sah.');
+      const dev=env.LOCAL_DEVELOPMENT==='true'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+      if(!dev){assert(env.PORTAL_IP_LIMITER,'Portal belum tersedia. Hubungi pentadbir.',503);const ip=request.headers.get('CF-Connecting-IP')||'unknown';assert((await env.PORTAL_IP_LIMITER.limit({key:'portal-ip:'+ip})).success,'Terlalu banyak semakan. Cuba semula sebentar lagi.',429);}
+      const portal=new PortalService(db,env.SCHOOL_NAME),result=url.pathname==='/api/shared/teachers'?await portal.sharedTeachers(date,session):await portal.sharedDay(teacherId,date,session);
+      return Response.json(result,{headers:{...headers,'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}});
+    }
     if(url.pathname==='/api/teacher/day'){
       assert(request.method==='GET','Portal guru hanya untuk semakan.',405);assert(db,'Pangkalan data belum disambungkan.',503);
       const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];assert(token,'Pautan guru tidak sah atau telah tamat.',401);

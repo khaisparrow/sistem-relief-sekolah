@@ -1,4 +1,4 @@
-# Relief Sekolah — versi Cloud 2.3
+# Relief Sekolah — versi Cloud 2.4
 
 Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan **Neon PostgreSQL**. Kod disimpan di GitHub. Versi Google Apps Script / Google Sheets dalam projek asal terus boleh digunakan secara berasingan.
 
@@ -213,7 +213,7 @@ Pentadbir pilih sesi Pagi / Petang, kemudian buka **Partner mengajar**. Pilih du
 
 Padanan adalah dua hala, mengikut sesi dan mempunyai sejarah tarikh. Gunakan **Ubah** untuk menetapkan tarikh tamat atau menyahaktifkan mulai tarikh perubahan. Satu guru tidak boleh mempunyai dua padanan bertindih bagi subjek, kelas dan tempoh yang sama. Menyimpan padanan tidak menukar penetapan relief lama. Jana cadangan baharu untuk waktu yang belum ditetapkan atau ubah pilihan manual jika perlu.
 
-### 2. Portal semakan guru
+### 2. Portal peribadi semakan guru
 
 Pentadbir buka **Pautan guru**, pilih tarikh luput dan tekan **Jana pautan** di baris guru berkenaan. Salin pautan yang dipaparkan dan berikan secara peribadi kepada guru itu. Pautan penuh hanya dipaparkan selepas dijana; jika hilang, gunakan **Jana semula**. Tindakan itu membatalkan pautan terdahulu. **Batalkan pautan** menutup akses tanpa mengubah rekod relief atau akaun AJK. Tempoh maksimum pautan baharu ialah setahun; lalai borang ialah 90 hari.
 
@@ -242,3 +242,25 @@ Pilihan MMI disimpan sebagai salinan untuk penetapan tersebut, muncul pada porta
 Jalankan semua migrasi `001` hingga `006` mengikut urutan sebelum deployment. `006_partners_portal_mmi.sql` menambah sejarah partner, rujukan kelas bersama, pautan portal, bank MMI dan salinan aktiviti. Enam bahan permulaan ditambah dengan ID tetap tanpa menggantikan bahan yang sudah ada. Migrasi tidak mendaftarkan partner sebenar atau menjana pautan guru secara automatik; pentadbir perlu melengkapkan kedua-duanya dalam aplikasi.
 
 Tiada secret baharu diperlukan. Kekalkan secret Neon / Auth sedia ada serta dua binding rate limit dalam `wrangler.jsonc`. Kod dan migrasi diuji pada branch `dev-partners-portal-mmi` sebelum production. Ujian meliputi keutamaan partner, pertindihan / limiter, dua partner tidak hadir, kecemasan kelas bersama, salinan MMI, skop portal, luput / pembatalan pautan dan pengekalan penetapan lama. Versi Google Apps Script serta pengekstrak PDF Python kekal berasingan.
+
+## Naik taraf 2.4 — satu pautan bersama untuk semua guru
+
+Kongsi satu pautan berikut dengan semua guru sekolah:
+
+[Semak relief guru](https://relief-sekolah-cloud.sparrowszeros.workers.dev/semak-relief)
+
+Jika memasang untuk sekolah sendiri, gunakan domain aplikasi sendiri diikuti `/semak-relief`. Pentadbir boleh mendapatkan serta menyalinnya melalui menu **Pautan guru**, dalam bahagian **Satu pautan bersama untuk semua guru**. Tidak perlu menjana pautan seorang demi seorang.
+
+1. Guru buka pautan, taip sebahagian nama dalam **Cari nama guru**, kemudian pilih nama dalam dropdown **Pilih nama guru**.
+2. Sistem memaparkan waktu relief, kelas, subjek, guru asal, catatan relief dan aktiviti MMI untuk tarikh hari ini. Pilih sesi Pagi / Petang atau tarikh lain jika perlu.
+3. Tandakan **Ingat nama saya pada peranti ini** untuk menyimpan identiti pilihan dan sesi dalam `localStorage` pelayar pada peranti tersebut. Tarikh tidak disimpan; pembukaan seterusnya bermula pada hari semasa. Nama yang dipaparkan dibaca daripada data jadual terkini, menggunakan identiti guru yang stabil.
+4. Tekan **Lupakan nama / tukar pengguna** pada komputer dikongsi. Menyah­tandakan pilihan ingat nama juga membuang simpanan peranti, tetapi mengekalkan paparan semasa sehingga nama lain dipilih. Jika storan pelayar disekat, paparan relief tetap berfungsi dan guru memilih namanya setiap kali.
+5. Gunakan **Muat semula relief** untuk mendapatkan perubahan AJK atau **Cetak relief saya** untuk mencetak guru yang sedang dipilih sahaja. Pilihan semakan automatik setiap 60 saat kekal dimatikan secara lalai.
+
+Pemilihan nama ialah penapis paparan, **bukan pengesahan identiti**. Pemegang pautan bersama boleh memilih nama guru lain untuk melihat relief mereka. Ini ialah tingkah laku yang dipersetujui untuk perkongsian dalaman sekolah. Nama guru aktif boleh dilihat, tetapi sebab ketidakhadiran, e-mel AJK, jawatan / profil, pilihan calon serta rekod audit tidak disertakan dalam API portal. Tiada fungsi menambah, menukar, membatalkan atau reset penetapan dalam portal ini.
+
+Senarai nama mengikut jadual yang berkuat kuasa pada tarikh serta sesi dipilih, termasuk Guru Tambahan yang masih aktif dan guru yang mempunyai penetapan relief aktif pada tarikh itu. Jika nama yang diingati tiada dalam sesi / tarikh berkenaan, portal meminta pemilihan lain atau pertukaran sesi. Ia tidak memilih guru lain secara automatik. Carian nama dibuat pada senarai dalam pelayar, tanpa pertanyaan database bagi setiap huruf yang ditaip.
+
+**Pautan peribadi sedia ada kekal berfungsi** di `/guru#p=...` dan tetap terikat kepada guru asal, tanpa menggunakan pilihan nama yang diingati dalam portal bersama. Penjanaan semula / pembatalan pautan peribadi hanya menjejaskan pautan peribadi tersebut; ia tidak menghalang nama guru dipilih melalui portal bersama yang memang dibuka untuk semua guru.
+
+Pembangun: tiada migrasi database, secret atau binding baharu diperlukan untuk 2.4. Jalankan semua migrasi `001`–`006` bagi pemasangan baharu. API GET `/api/shared/teachers` hanya memulangkan ID serta nama; GET `/api/shared/day` menggunakan medan laporan terhad yang sama seperti portal peribadi. Kedua-duanya menggunakan `no-store`, `no-referrer`, `noindex` dan binding `PORTAL_IP_LIMITER` sedia ada sebelum membaca database. Had 300 permintaan / IP / 60 saat turut dikongsi dengan portal peribadi. Tiada had 30 permintaan bagi semua guru secara berkumpulan ditambah, supaya penggunaan biasa daripada rangkaian sekolah yang sama tidak tersangkut pada had token peribadi.
