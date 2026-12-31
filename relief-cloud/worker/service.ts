@@ -1,4 +1,4 @@
-import { AppError, assert, availability, candidateReasons, dateValue, dayView, partnerFor, prepareAbsences, prepareAssignments, prepareImport, revision, sameSchedule, suggest, text, today } from '../shared/domain';
+import { AppError, assert, availability, candidateReasons, dateValue, dayView, partnerFor, prepareAbsences, prepareAssignments, prepareImport, revision, sameSchedule, suggest, overlaps, text, today } from '../shared/domain';
 import type { AbsenceInput, Choice, Context, Identity, ImportRequest, PreparedImport, Teacher } from '../shared/model';
 import { context, type Database, type SqlClient } from './db';
 
@@ -43,7 +43,7 @@ export class ReliefService {
       }
       const c = await this.load(tx, date);
       if (operation !== 'reset') sameSchedule(c, raw.scheduleId);
-      let affected = 0;let createdAssignmentIds:string[]=[];
+      let affected = 0;let createdAssignmentIds:string[]=[];let auditDetails:Record<string,unknown>={};
       if (operation === 'absences') {
         const rows = prepareAbsences(c, raw.entries as AbsenceInput[], identity.email);
         await tx.query(`INSERT INTO session_absences(id,date,teacher_id,teacher_name,start_min,end_min,reason,status,created_by,updated_by,session_id)
@@ -70,7 +70,22 @@ export class ReliefService {
         const absence = c.absences.find(a => a.id === raw.id && a.status === 'AKTIF');
         assert(absence, 'Ketidakhadiran sudah dibatalkan atau tidak ditemui.', 409);
         await tx.query(`UPDATE session_absences SET status='BATAL',updated_by=$2,updated_at=now() WHERE id=$1`, [absence.id, identity.email]);
-        await tx.query(`UPDATE assignments SET status='BATAL',updated_by=$3,updated_at=now() WHERE date=$1::date AND original_id=$2 AND session_id=$4 AND status='AKTIF'`, [date, absence.teacherId, identity.email,this.sessionId]);
+        const tasks=dayView(c).tasks,remainingAbsences=c.absences.filter(a=>a.id!==absence.id&&a.status==='AKTIF');
+        const cancelled:string[]=[],retained:string[]=[];
+        for(const assignment of c.assignments.filter(a=>a.status==='AKTIF')){
+          const task=tasks.find(t=>t.assignment?.id===assignment.id);
+          if(assignment.originalId!==absence.teacherId&&!task?.teacherIds?.includes(absence.teacherId))continue;
+          const remaining=(task?.coveredLessonIds||[assignment.lessonId]).map(id=>c.lessons.find(l=>l.id===id)).filter((l):l is Context['lessons'][number]=>!!l&&remainingAbsences.some(a=>a.teacherId===l.teacherId&&overlaps(a.start,a.end,l.start,l.end))).sort((a,b)=>a.id.localeCompare(b.id));
+          const target=remaining.find(l=>!c.assignments.some(a=>a.status==='AKTIF'&&a.id!==assignment.id&&a.lessonId===l.id));
+          if(target){
+            const original=c.teachers.find(t=>t.id===target.teacherId)?.name||target.teacherId;
+            await tx.query(`UPDATE assignments SET schedule_id=$2,lesson_id=$3,original_id=$4,original_name=$5,covered_lesson_ids=$6::text[],updated_by=$7,updated_at=now() WHERE id=$1`,[assignment.id,c.schedule!.id,target.id,target.teacherId,original,remaining.map(l=>l.id),identity.email]);
+            retained.push(assignment.id);
+          }else{
+            await tx.query(`UPDATE assignments SET status='BATAL',updated_by=$2,updated_at=now() WHERE id=$1`,[assignment.id,identity.email]);cancelled.push(assignment.id);
+          }
+        }
+        auditDetails={absenceId:absence.id,teacherId:absence.teacherId,cancelledAssignmentIds:cancelled,retainedSharedAssignmentIds:retained};
         affected = 1;
       } else if (operation === 'assignment-cancel') {
         assert(raw.revision === revision(c), 'Data berubah. Muat semula sebelum membatalkan.', 409);
@@ -80,7 +95,7 @@ export class ReliefService {
         affected = 1;
       } else throw new AppError('Operasi tidak ditemui.', 404);
       await tx.query('INSERT INTO daily_revisions(date,revision) VALUES($1::date,1) ON CONFLICT(date) DO UPDATE SET revision=daily_revisions.revision+1', [date]);
-      await tx.query('INSERT INTO audit_events(id,actor,action,date,details) VALUES($1,$2,$3,$4::date,$5::jsonb)', [crypto.randomUUID(), identity.email, operation, date, JSON.stringify({ affected,session:this.sessionId, requestId: key })]);
+      await tx.query('INSERT INTO audit_events(id,actor,action,date,details) VALUES($1,$2,$3,$4::date,$5::jsonb)', [crypto.randomUUID(), identity.email, operation, date, JSON.stringify({ affected,session:this.sessionId, requestId: key,...auditDetails })]);
       const result=createdAssignmentIds.length?{batchId:key,createdAssignmentIds}:{};
       await tx.query('INSERT INTO mutation_receipts(key,actor,operation,payload_hash,date,result_json) VALUES($1,$2,$3,$4,$5::date,$6::jsonb)', [key, identity.email, operation, fingerprint, date,JSON.stringify(result)]);
       return { day: dayView(await this.load(tx, date)), affected,...result };

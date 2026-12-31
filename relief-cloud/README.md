@@ -1,4 +1,4 @@
-# Relief Sekolah — versi Cloud 2.4
+# Relief Sekolah — versi Cloud 2.4.1
 
 Sistem guru ganti menggunakan **React + TypeScript**, **Cloudflare Workers** dan **Neon PostgreSQL**. Kod disimpan di GitHub. Versi Google Apps Script / Google Sheets dalam projek asal terus boleh digunakan secara berasingan.
 
@@ -264,3 +264,13 @@ Senarai nama mengikut jadual yang berkuat kuasa pada tarikh serta sesi dipilih, 
 **Pautan peribadi sedia ada kekal berfungsi** di `/guru#p=...` dan tetap terikat kepada guru asal, tanpa menggunakan pilihan nama yang diingati dalam portal bersama. Penjanaan semula / pembatalan pautan peribadi hanya menjejaskan pautan peribadi tersebut; ia tidak menghalang nama guru dipilih melalui portal bersama yang memang dibuka untuk semua guru.
 
 Pembangun: tiada migrasi database, secret atau binding baharu diperlukan untuk 2.4. Jalankan semua migrasi `001`–`006` bagi pemasangan baharu. API GET `/api/shared/teachers` hanya memulangkan ID serta nama; GET `/api/shared/day` menggunakan medan laporan terhad yang sama seperti portal peribadi. Kedua-duanya menggunakan `no-store`, `no-referrer`, `noindex` dan binding `PORTAL_IP_LIMITER` sedia ada sebelum membaca database. Had 300 permintaan / IP / 60 saat turut dikongsi dengan portal peribadi. Tiada had 30 permintaan bagi semua guru secara berkumpulan ditambah, supaya penggunaan biasa daripada rangkaian sekolah yang sama tidak tersangkut pada had token peribadi.
+
+## Pembetulan 2.4.1 — padam nama guru yang tersilap direkod tidak hadir
+
+Pada halaman **Relief harian**, lihat bahagian **Guru telah direkod** di bawah borang ketidakhadiran. Tekan **Padam ketidakhadiran** pada nama yang tersilap, semak tarikh / sesi dalam pengesahan dan sahkan. Butang yang sama juga disediakan dalam tab **Guru tidak hadir**.
+
+Nama itu dikeluarkan daripada senarai tidak hadir dan boleh dipilih semula dalam borang. Kelasnya yang tidak lagi memerlukan relief turut hilang daripada jadual serta cetakan aktif. Rekod ketidakhadiran dan relief berkaitan ditandakan **BATAL** untuk sejarah; rekod identiti guru dan jadual asal tidak dipadam. Penetapan guru lain dikekalkan. Draf cadangan serta pilihan cetakan untuk waktu yang sudah tidak diperlukan dibersihkan.
+
+Jika dua partner berkongsi kelas dan seorang sahaja dikeluarkan daripada rekod tidak hadir, relief kelas bersama dikekalkan bagi partner yang masih tidak hadir. Guru ganti, ID penetapan serta salinan MMI kekal; rujukan kelas dan nama guru asal diselaraskan kepada partner yang masih memerlukan relief. Apabila tiada lagi guru asal yang tidak hadir untuk kelas itu, penetapan berkenaan ditandakan BATAL. Pembatalan mengikut tarikh serta sesi yang dipilih, menyemak revisi terkini dan dilakukan dalam satu transaksi.
+
+Tiada migrasi database diperlukan. Pembetulan ini menggunakan operasi `absence-cancel` sedia ada, dengan butang yang lebih mudah dijumpai dan pengendalian kelas bersama.

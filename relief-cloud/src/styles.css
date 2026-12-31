@@ -21,3 +21,5 @@
 .shared-picker{margin:20px 0}.shared-link-panel{margin:20px 0 28px;padding:18px;background:#f3f8f5;border:1px solid var(--border);border-radius:12px}.shared-link-panel input{margin:10px 0}.shared-picker .two-fields label{min-width:0}
 
 @media(max-width:700px){.shared-picker .two-fields{grid-template-columns:1fr;gap:12px}}
+
+.recorded-absences{margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}.recorded-absences ul{list-style:none;margin:0;padding:0;max-height:380px;overflow-y:auto}.recorded-absences li{border-bottom:1px solid var(--border);padding:13px 0;overflow-wrap:anywhere}.recorded-absences small{display:block;font-size:.75rem;color:var(--muted);margin-top:4px}.recorded-absences button{margin-top:7px}.recorded-absences>p{font-size:.75rem}
