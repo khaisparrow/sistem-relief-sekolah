@@ -92,7 +92,7 @@ export function dayView(c: Context, index=availability(c)): DayView {
   }).sort((a,b)=>a.start-b.start||a.original.localeCompare(b.original));
   const orphaned = active.filter(a => !tasks.some(t => t.id === a.lessonId));
   return { sessionId:c.sessionId, date: c.date, schoolName: c.schoolName, revision: revision(c), schedule: c.schedule, latestSchedule: c.latestSchedule, teachers: c.teachers,
-    absences, tasks, orphaned, workloads:c.teachers.map(t=>({id:t.id,role:t.role||'BIASA',teaching:index.lessons.get(t.id)?.length||0,relief:index.assignments.get(t.id)?.length||0,week:c.history?.find(h=>h.id===t.id)?.week||0,month:c.history?.find(h=>h.id===t.id)?.month||0,blocked:policyReason(c,t.id,false,index)})), stats: { absent: absences.length, total: tasks.length, assigned: tasks.filter(t => t.status === 'DITETAPKAN').length,
+    absences, tasks, orphaned, workloads:c.teachers.map(t=>({id:t.id,role:t.role||'BIASA',teaching:index.lessons.get(t.id)?.length||0,baseTeaching:index.lessons.get(t.id)?.filter(l=>!l.supplementary).length||0,supplementaryTeaching:index.lessons.get(t.id)?.filter(l=>l.supplementary).length||0,relief:index.assignments.get(t.id)?.length||0,week:c.history?.find(h=>h.id===t.id)?.week||0,month:c.history?.find(h=>h.id===t.id)?.month||0,blocked:policyReason(c,t.id,false,index)})), stats: { absent: absences.length, total: tasks.length, assigned: tasks.filter(t => t.status === 'DITETAPKAN').length,
       pending: tasks.filter(t => !t.assignment).length, warnings: tasks.filter(t => t.status === 'SEMAK').length + orphaned.length, activeAssignments: active.length } };
 }
 export function prepareAbsences(c: Context, entries: AbsenceInput[], email: string): Absence[] {
@@ -138,7 +138,7 @@ export function prepareAssignments(c: Context, entries: Choice[], email: string,
     assert(!override||(allowPK&&teacher.role==='PK'&&override.length>=10),'Pengecualian PK memerlukan pentadbir dan sebab sekurang-kurangnya 10 aksara.',403);
     const reasons = candidateReasons(simulated, task, teacher.id,'',index,!!override);
     assert(!reasons.length, `${teacher.name} (${clock(task.start)}–${clock(task.end)}) — ${reasons.join(' ')}`, 409);
-    const result: Assignment = { coveredLessonIds:task.coveredLessonIds||[task.id],sessionId:c.sessionId,pkOverride:override,id: crypto.randomUUID(), date: c.date, scheduleId: c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
+    const result: Assignment = { coveredLessonIds:task.coveredLessonIds||[task.id],sessionId:c.sessionId,pkOverride:override,id: crypto.randomUUID(), date: c.date, scheduleId: task.sourceScheduleId||c.schedule!.id, lessonId: task.id, originalId: task.teacherId, original: task.original,
       teacherId: teacher.id, teacherName: teacher.name, note: text(entry.note, 500), status: 'AKTIF', createdBy: email };
     simulated.assignments.push(result);
     index.reserve(result);
@@ -186,7 +186,7 @@ export function prepareImport(request: ImportRequest, registry: Teacher[], seed:
     if (target === 'NEW') newTeachers++; else matched++;
     teachers.push({ id, name, active: true }); mapped.set(sourceId, id);
   }
-  const slots = new Set<string>(), times = new Map<number, string>();
+  const slots = new Set<string>();
   const lessons: Lesson[] = rows.map((row, index) => {
     const sourceId = String(row.guru_id ?? ''), teacherId = mapped.get(sourceId);
     const day = Number(row.hari_no), period = Number(row.waktu);
@@ -199,8 +199,8 @@ export function prepareImport(request: ImportRequest, registry: Teacher[], seed:
     assert(start < end, 'Masa tamat mesti selepas masa mula.');
     const id = `${teacherId}-H${day}-W${period}${(request as ImportRequest & {sessionId?:string}).sessionId==='petang'?'-SPETANG':''}`;
     assert(!slots.has(id), `Waktu guru berganda pada baris ${index + 1}.`); slots.add(id);
-    const time = `${start}-${end}`;
-    assert(!times.has(period) || times.get(period) === time, `Masa bagi waktu ${period} tidak seragam.`); times.set(period, time);
+    // aSc afternoon schedules may override a period's actual time per day/class.
+    // The stored lesson interval and teacher/day overlap checks are authoritative.
     const subject = text(String(row.subjek_label ?? ''), 300), classLabel = text(String(row.kelas_label ?? ''), 300);
     assert(subject && classLabel, 'Subjek dan kelas perlu diisi.');
     return { id, teacherId, day, period, start, end, subject, classLabel, room: text(String(row.bilik_label ?? ''), 300), blockId: text(String(row.blok_id ?? ''), 150), page: text(String(row.halaman_pdf ?? ''), 20) };

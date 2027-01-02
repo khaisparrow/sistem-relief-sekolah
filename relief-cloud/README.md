@@ -274,3 +274,18 @@ Nama itu dikeluarkan daripada senarai tidak hadir dan boleh dipilih semula dalam
 Jika dua partner berkongsi kelas dan seorang sahaja dikeluarkan daripada rekod tidak hadir, relief kelas bersama dikekalkan bagi partner yang masih tidak hadir. Guru ganti, ID penetapan serta salinan MMI kekal; rujukan kelas dan nama guru asal diselaraskan kepada partner yang masih memerlukan relief. Apabila tiada lagi guru asal yang tidak hadir untuk kelas itu, penetapan berkenaan ditandakan BATAL. Pembatalan mengikut tarikh serta sesi yang dipilih, menyemak revisi terkini dan dilakukan dalam satu transaksi.
 
 Tiada migrasi database diperlukan. Pembetulan ini menggunakan operasi `absence-cancel` sedia ada, dengan butang yang lebih mudah dijumpai dan pengendalian kelas bersama.
+
+
+## Versi 2.5.0 — Jadual Tambahan
+
+Pentadbir membuka **Jadual Tambahan**, memilih sesi dan tarikh perubahan, kemudian memasukkan pengajaran mingguan yang belum ada dalam jadual induk. Borang menyokong berbilang baris, salin ke hari lain, tarikh tamat setiap entri dan pratonton sebelum **Simpan semua**. Guru mesti berada dalam jadual induk sesi berkenaan.
+
+Draf PDF enam guru sesi petang disediakan: 24 entri / 53 waktu seminggu. Draf tidak menyimpan data secara automatik. Semak padanan nama (terutama GURU X), kelas, masa sebenar dan bilangan waktu sebelum pengesahan. Tanda X, rehat, PPK dan pengajaran induk berulang tidak dimasukkan. Draf ini ialah templat PDF rujukan Jilid 1 2027, bukan penghurai universal PDF luar jadual.
+
+Pengajaran tambahan dikira bersama induk untuk had 7/5/3, menyekat pertindihan sebenar merentas sesi, menjadi kelas relief apabila guru tidak hadir, dan boleh dicetak serta dilihat melalui portal guru. Contoh Khamis Rosmawati: induk 5 + tambahan BJ 4 = 9 waktu. Ringkasan guru memaparkan pecahan ini.
+
+Pratonton menunjukkan penetapan tersimpan yang menjadi tidak sah. Selepas pengesahan, hanya penetapan terjejas ditandakan BATAL; rekod ketidakhadiran dan penetapan lain dikekalkan. Entri tidak berubah mengekalkan identiti dan relief tersimpan. Perubahan mempunyai tarikh kuat kuasa; data sejarah dan sumber cetakan disimpan.
+
+Import induk mengekalkan tambahan dan menolak pengajaran berulang/bertindih. Jika CSV baharu sudah mengandungi kelas tambahan atau guru telah berpindah, keluarkan entri tambahan berkaitan melalui pratonton dahulu. Importer kini menerima variasi masa bagi nombor waktu sama; semakan pertindihan dan waktu guru berganda masih dikuatkuasakan.
+
+Migrasi **007_supplementary_teaching.sql** menambah jadual snapshot tambahan, entri dan sumber pelajaran berasingan. Ia tidak memadam rekod sekolah atau membuang kekangan pelajaran asal. Jalankan migrasi sebelum menerbitkan worker 2.5.0. Edisi sumber tambahan tidak muncul dalam pemilihan edisi induk. Salinan setempat menggunakan PGlite dan migrasi yang sama.

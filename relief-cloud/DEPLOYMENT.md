@@ -26,3 +26,12 @@ Versi 2.3 melengkapkan partner mengajar, portal semakan guru dan bank bahan MMI.
 Versi 2.4 menambah `/semak-relief`, satu pautan bersama yang dipersetujui pemilik sekolah. Guru boleh mencari / memilih nama, mengingati identiti serta sesi pada peranti dan mencetak relief guru yang dipilih. Tiada OTP diperlukan; pemilihan nama bukan pengesahan identiti. API awam hanya memulangkan senarai nama dan medan laporan relief terhad, tanpa sebab ketidakhadiran atau e-mel AJK, serta tidak mempunyai operasi tulis. Pautan peribadi `/guru#p=...` kekal berasingan dan tidak dipengaruhi pilihan nama peranti. Tiada migrasi atau perubahan rekod operasi dilakukan. Ujian pelayar meliputi carian, pertukaran guru, penyimpanan / pelupaan pilihan, sesi, cetakan, storan disekat, paparan telefon dan regresi pautan peribadi. Had kadar IP portal sedia ada dikekalkan. TypeScript, build dan 58 ujian PostgreSQL / akses lulus.
 
 Versi 2.4.1 menambah senarai Guru telah direkod serta butang Padam ketidakhadiran terus pada halaman relief, dan menyamakan tindakan dalam tab Guru tidak hadir. Pembatalan mengekalkan sejarah BATAL, menyemak revisi dan membersihkan draf / pilihan cetakan yang sudah tidak relevan. Penetapan kelas bersama dirujuk semula kepada partner yang masih tidak hadir sambil mengekalkan ID, guru ganti dan MMI. Tiada migrasi database atau pembatalan rekod produksi dilakukan sebagai ujian. TypeScript dan 64 ujian lulus; ujian pelayar meliputi pembatalan dialog, pemadaman nama, pengekalan penetapan lain, input semula guru, draf cadangan, kedua-dua lokasi butang, cetakan dan telefon.
+
+
+### Kemas kini 2.5.0
+
+1. Uji migrasi 007 pada branch salinan production dahulu.
+2. Jalankan migrasi 007 pada production, kemudian build dan deploy worker baharu. Migrasi hanya menambah struktur; draf PDF tidak disimpan ke production.
+3. Log masuk sebagai pentadbir. Untuk sesi petang, import CSV induk dahulu, kemudian buka Jadual Tambahan dan isi draf enam guru.
+4. Semak 24 entri / 53 waktu, padanan GURU X dan tarikh kuat kuasa. Pratonton dan pengesahan diperlukan sebelum sebarang perubahan penetapan dibuat.
+5. Build dan ujian mesti lulus; sahkan endpoint baharu memerlukan log masuk/pentadbir dan semakan portal masih berfungsi.

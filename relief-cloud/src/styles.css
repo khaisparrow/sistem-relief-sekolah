@@ -23,3 +23,5 @@
 @media(max-width:700px){.shared-picker .two-fields{grid-template-columns:1fr;gap:12px}}
 
 .recorded-absences{margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}.recorded-absences ul{list-style:none;margin:0;padding:0;max-height:380px;overflow-y:auto}.recorded-absences li{border-bottom:1px solid var(--border);padding:13px 0;overflow-wrap:anywhere}.recorded-absences small{display:block;font-size:.75rem;color:var(--muted);margin-top:4px}.recorded-absences button{margin-top:7px}.recorded-absences>p{font-size:.75rem}
+
+.supplementary-editor table{min-width:1100px}.supplementary-editor td{vertical-align:top}.supplementary-editor input,.supplementary-editor select{width:100%;min-width:90px;margin-bottom:6px}.supplementary-editor td:first-child{min-width:250px}.supplementary-review{display:block}.supplementary-review .primary{margin-top:14px}

@@ -9,7 +9,7 @@ import {today,weekday,clock,candidateReasons,availability,suggest} from '../shar
 import type {Identity,ImportRequest} from '../shared/model';
 import {handle} from '../worker/index';
 const admin:Identity={email:'admin@example.test',role:'admin',local:true},ajk:Identity={email:'ajk1@example.test',role:'coordinator',local:true};
-const key=()=>crypto.randomUUID();let date=today();while(weekday(date)>5)date=new Date(new Date(date+'T12:00:00Z').getTime()+86400000).toISOString().slice(0,10);
+const key=()=>crypto.randomUUID();let date=today();while([0,6].includes(weekday(date)))date=new Date(new Date(date+'T12:00:00Z').getTime()+86400000).toISOString().slice(0,10);
 let local:Awaited<ReturnType<typeof localDatabase>>,service:ReliefService,emergency:EmergencyService,extras:ExtraTeacherService,printing:PrintingService;
 const people=['Asal A','Asal B','Ganti C','Ganti D','Ganti E'].map((name,i)=>({sourceId:'T'+i,name}));
 function payload():ImportRequest{return {label:'Jadual ujian kecemasan',effectiveOn:today(),mapping:{},data:{teachers:people,rows:people.flatMap((t,i)=>[1,2,3,4,5].flatMap(day=>(i===0?[1,2]:i===1?[3]:i===2?[4]:[5]).map(period=>({guru_id:t.sourceId,nama_guru:t.name,hari_no:day,waktu:period,masa_mula:clock(450+(period-1)*30),masa_tamat:clock(480+(period-1)*30),subjek_label:'ASK',kelas_label:'2 '+t.sourceId}))))}};}

@@ -1,3 +1,4 @@
+import {SupplementaryService} from './supplementary';
 import { AppError, assert, dateValue,sessionValue } from '../shared/domain';
 import type { ImportRequest } from '../shared/model';
 import { authenticate, authProxy, type AuthEnv } from './auth';
@@ -61,6 +62,7 @@ export async function handle(request: Request, env: Env, database?: Database): P
         case '/api/revision': result = await service.revision(dateValue(date)); break;
         case '/api/candidates': {const allowPK=url.searchParams.get('allowPK')==='1';assert(!allowPK||identity.role==='admin','Pilihan PK hanya untuk pentadbir.',403);result=await service.candidates(dateValue(date),url.searchParams.get('lessonId')??'',allowPK);break;}
         case '/api/import': assert(identity.role === 'admin', 'Akses pentadbir diperlukan.', 403); result = await service.importInfo(); break;
+        case '/api/supplementary':result=await new SupplementaryService(db,sessionValue(url.searchParams.get('session')||'pagi')).list(dateValue(date),identity);break;
         case '/api/extra-teachers': result=await new ExtraTeacherService(db).list(identity);break;
         case '/api/profiles': result=await new ProfileService(db).list(dateValue(date),identity);break;
         case '/api/partners': result=await new PartnerService(db,sessionValue(url.searchParams.get('session')||'pagi')).list();break;
@@ -74,7 +76,9 @@ export async function handle(request: Request, env: Env, database?: Database): P
       const origin = request.headers.get('Origin');
       assert(!origin || origin === url.origin, 'Asal permintaan tidak dibenarkan.', 403);
       const data = await body(request);
-      if(url.pathname==='/api/partners')result=await new PartnerService(db,sessionValue(url.searchParams.get('session')||'pagi')).save(data,identity);
+      if(url.pathname==='/api/supplementary/preview')result=await new SupplementaryService(db,sessionValue(url.searchParams.get('session')||'pagi')).preview(data,identity);
+      else if(url.pathname==='/api/supplementary/commit')result=await new SupplementaryService(db,sessionValue(url.searchParams.get('session')||'pagi')).commit(data,identity);
+      else if(url.pathname==='/api/partners')result=await new PartnerService(db,sessionValue(url.searchParams.get('session')||'pagi')).save(data,identity);
       else if(url.pathname==='/api/mmi')result=await new MmiService(db).save(data,identity);
       else if(url.pathname==='/api/mmi/attach')result=await new MmiService(db,sessionValue(url.searchParams.get('session')||'pagi')).attach(data,identity);
       else if(url.pathname==='/api/portal-links')result=await new PortalService(db).save(data,identity);

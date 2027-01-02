@@ -8,7 +8,7 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
   if (import.meta.env.DEV) headers['X-Dev-User'] = localUser();
   else {const token=await sessionToken();if(token)headers.Authorization='Bearer '+token;}
   // The same key is reused for the one automatic network retry.
-  const payload = data === undefined ? undefined : JSON.stringify({ ...(data as object), key: crypto.randomUUID() });
+  const payload = data === undefined ? undefined : JSON.stringify({ key: crypto.randomUUID(), ...(data as object) });
   path+=(path.includes('?')?'&':'?')+'session='+currentSession();
   let response: Response;
   try { response = await fetch('/api/' + path, { method: payload ? 'POST' : 'GET', headers, body: payload }); }

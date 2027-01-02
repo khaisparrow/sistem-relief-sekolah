@@ -6,7 +6,7 @@ export interface ExtraConfig {kind:'KAUNSELOR'|'PRAKTIKUM'|'LAIN';autoSuggest:bo
 export interface Teacher { id: string; name: string; active?: boolean; role?:TeacherRole; roleConfirmed?:boolean;extra?:ExtraConfig }
 export interface Schedule { id: string; label: string; effectiveOn: string; importedAt?: string }
 export interface Lesson {
-  sessionId?:SessionId;
+  sessionId?:SessionId; supplementary?:boolean; sourceScheduleId?:string;
   id: string; teacherId: string; day: number; period: number; start: number; end: number;
   subject: string; classLabel: string; room: string; blockId: string; page: string;
 }
@@ -34,7 +34,7 @@ export interface DayView {
   sessionId?:SessionId;
   date: string; schoolName: string; revision: string; schedule: Schedule | null; latestSchedule: Schedule | null;
   teachers: Teacher[]; absences: Absence[]; tasks: Task[]; orphaned: Assignment[];
-  workloads: { id: string; teaching: number; relief: number; week?:number; month?:number; role?:TeacherRole; blocked?:string }[];
+  workloads: { id: string; teaching: number; baseTeaching?:number; supplementaryTeaching?:number; relief: number; week?:number; month?:number; role?:TeacherRole; blocked?:string }[];
   stats: { absent: number; total: number; assigned: number; pending: number; warnings: number; activeAssignments: number };
 }
 export interface AbsenceInput { teacherId: string; start: string; end: string; reason: string }
@@ -55,5 +55,5 @@ export const REASONS = ['JADUAL ANJAL','MESY(DALAMAN)','MESY(PPD)','MESY(KPM)','
 
 export interface PartnerRule {id:string;effectiveOn:string;activeUntil:string;sessionId:SessionId;teacherA:string;teacherB:string;subject:string;classLabel:string;coTeach:boolean;enabled:boolean;version:number}
 export interface MmiMaterial {id:string;title:string;subject:string;levels:number[];duration:number;instructions:string;url:string;enabled:boolean;version:number}
-export interface PortalDuty {id:string;start:number;end:number;period:number;classLabel:string;subject:string;room:string;original:string;note:string;mmi:MmiMaterial|null;warning:boolean}
+export interface PortalDuty {supplementary?:boolean;id:string;start:number;end:number;period:number;classLabel:string;subject:string;room:string;original:string;note:string;mmi:MmiMaterial|null;warning:boolean}
 export interface PortalDay {schoolName:string;teacherName:string;date:string;sessionId:SessionId;duties:PortalDuty[];revision:string}
