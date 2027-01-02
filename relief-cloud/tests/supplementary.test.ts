@@ -55,4 +55,14 @@ describe.sequential('Supplementary weekly teaching',()=>{
   const d=await info(),raw={date,revision:d.revision,entries:[]};const p=await save(raw);expect(p.cancelled).toHaveLength(1);
   expect((await relief.day(date)).tasks.some(t=>t.supplementary)).toBe(false);expect(Number((await local.engine.query<{n:number}>('SELECT count(*)::int AS n FROM supplementary_entries')).rows[0].n)).toBe(2);
  });
+ test('future supplementary versions respect start/expiry and are checked by a main import effective before them',async()=>{
+  const future=new Date(new Date(date+'T12:00:00Z').getTime()+7*86400000).toISOString().slice(0,10),later=new Date(new Date(future+'T12:00:00Z').getTime()+7*86400000).toISOString().slice(0,10);
+  const raw=await request();raw.date=future;raw.entries=raw.entries.map(e=>({...e,until:future}));await save(raw);
+  const r=(await info()).teachers.find(t=>t.name===people[0].name)!.id;
+  expect((await relief.day(date)).workloads.find(w=>w.id===r)!.teaching).toBe(5);
+  expect((await relief.day(future)).workloads.find(w=>w.id===r)!.teaching).toBe(9);
+  expect((await relief.day(later)).workloads.find(w=>w.id===r)!.teaching).toBe(5);
+  const p=payload();p.data.rows.push({guru_id:'R',nama_guru:people[0].name,hari_no:4,waktu:6,masa_mula:'11:50',masa_tamat:'12:20',subjek_label:'BJ',kelas_label:'T2'});
+  await expect(relief.previewImport(p)).rejects.toThrow(/tambahan/);
+ });
 });

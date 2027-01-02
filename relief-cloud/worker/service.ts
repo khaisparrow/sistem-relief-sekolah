@@ -1,4 +1,4 @@
-import {activeSupplement,materialiseSupplement,supplementLessons} from './supplementary-data';
+import {activeSupplement,materialiseSupplement,supplementLessons,supplementForImport} from './supplementary-data';
 import { AppError, assert, availability, candidateReasons, dateValue, dayView, partnerFor, prepareAbsences, prepareAssignments, prepareImport, revision, sameSchedule, suggest, overlaps, text, today } from '../shared/domain';
 import type { AbsenceInput, Choice, Context, Identity, ImportRequest, PreparedImport, Teacher } from '../shared/model';
 import { context, type Database, type SqlClient } from './db';
@@ -114,7 +114,7 @@ export class ReliefService {
     const scoped={...request,sessionId:this.sessionId};
     const seed = await hash(scoped), prepared = prepareImport(scoped, registry, seed);
     const current=await this.load(tx,prepared.effectiveOn);
-    const additions=await activeSupplement(tx,prepared.effectiveOn,this.sessionId);
+    const additions=await supplementForImport(tx,prepared.effectiveOn,this.sessionId);
     for(const e of additions){
       assert(prepared.teachers.some(t=>t.id===e.teacherId),'Ada guru dengan jadual tambahan yang tiada dalam CSV baharu. Tamatkan atau buang entri tambahan dahulu.');
       assert(!prepared.lessons.some(l=>l.teacherId===e.teacherId&&l.day===e.day&&overlaps(l.start,l.end,e.start,e.end)),'Jadual induk baharu bertindih dengan jadual tambahan. Semak entri tambahan dahulu.');
@@ -126,7 +126,7 @@ export class ReliefService {
     prepared.inactive=prepared.inactive.filter(t=>!manual.some(e=>e.teacher_id===t.id));
     prepared.inactive=prepared.inactive.filter(t=>!other.some(o=>o.teacher_id===t.id));
     const cross=(await tx.query<{teacher_id:string;day:number;start_min:number;end_min:number}>(`SELECT l.teacher_id,l.day,l.start_min,l.end_min FROM lessons l JOIN schedules s ON s.id=l.schedule_id WHERE l.supplementary_entry_id IS NULL AND s.session_id<>$1 AND (s.effective_on>=$2::date OR s.id IN(SELECT DISTINCT ON(session_id) id FROM schedules WHERE NOT is_supplementary AND session_id<>$1 AND effective_on<=$2::date ORDER BY session_id,effective_on DESC,imported_at DESC,id DESC))`,[this.sessionId,prepared.effectiveOn])).rows;
-    const otherExtra=await activeSupplement(tx,prepared.effectiveOn,this.sessionId==='pagi'?'petang':'pagi');
+    const otherExtra=await supplementForImport(tx,prepared.effectiveOn,this.sessionId==='pagi'?'petang':'pagi');
     for(const e of otherExtra)assert(!prepared.lessons.some(l=>l.teacherId===e.teacherId&&l.day===e.day&&overlaps(l.start,l.end,e.start,e.end)),'Jadual induk bertindih dengan pengajaran tambahan sesi lain.');
     for(const l of prepared.lessons)assert(!cross.some(o=>o.teacher_id===l.teacherId&&o.day===l.day&&o.start_min<l.end&&l.start<o.end_min),`Jadual ${prepared.teachers.find(t=>t.id===l.teacherId)?.name} bertindih dengan sesi lain.`);
     const latest = (await tx.query<{ effective: string }>('SELECT effective_on::text AS effective FROM schedules WHERE NOT is_supplementary AND session_id=$1 ORDER BY effective_on DESC,imported_at DESC,id DESC LIMIT 1',[this.sessionId])).rows[0];
